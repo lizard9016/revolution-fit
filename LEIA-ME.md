@@ -48,7 +48,7 @@ A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda f
 ## Bom saber
 
 - **Links das lojas:** quando existirem, cole em `lojas` em `public/config.js`. Eles entram no convite e no site.
-- **Trocar a foto do aplicativo:** com uma foto quadrada, rode `python3 videos3d/icone.py foto.png` e gere de novo as imagens em `assets` com `npx capacitor-assets generate`. Confira depois os arquivos `ic_launcher.xml`.
+- **Logo:** o do aplicativo foi redesenhado a partir de uma foto pequena, com laranja no lugar do amarelo. Está em `assets/logo-completo.png`. Se tiver o arquivo original, vale trocar: `videos3d/icone.png` (quadrado), depois `python3 videos3d/icone.py videos3d/icone.png` e `npx capacitor-assets generate`. Confira depois os arquivos `ic_launcher.xml`.
 - **Outras academias:** para liberar, rode no SQL Editor `update app.config set novas_academias = true;`
 - **Plano grátis do Supabase:** o projeto pausa se ficar uma semana quase sem uso, há 1 GB para arquivos e não há backup automático. Confira em https://supabase.com/pricing
 - **Dados pessoais (LGPD):** o aplicativo guarda telefone, endereço, medidas, fotos e respostas de saúde. Avise os alunos.
