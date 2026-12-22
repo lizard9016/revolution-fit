@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
-import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, rotaAtual, SITE, SO_DONO } from './lib'
+import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, PRONTA, rotaAtual, SITE, SO_DONO } from './lib'
 import { botaoVoltar } from './nativo'
 import { Acao, Botao, Campo, Card, Ctx, cx, Foto, Form, Logo, Movimento, Privacidade } from './ui'
 import * as Al from './aluno'
@@ -41,7 +41,7 @@ const NovaSenha = ({ pronto }) => <Centro><h1 className="mb-4">Criar senha nova<
 function SemCadastro({ email, recarregar }) {
   const [dono, setDono] = useState(false)
   return <Centro>{dono ? <><h1 className="mb-2">Cadastrar academia</h1><p className="mb-4 text-sub">Você será o dono, com acesso a tudo.</p><Form ini={{ a: 'Revolution Fit' }} botao="Criar academia" salvar={async v => { if (!v.a?.trim() || !v.n?.trim()) throw falha('Preencha os dois campos.'); await ok(sb.rpc('criar_academia', { p_academia: v.a, p_nome: v.n })); await recarregar() }}>{c => <><Campo r="Nome da academia" className="col-span-2" {...c('a')} /><Campo r="Seu nome" className="col-span-2" {...c('n')} /></>}</Form></> :
-    <><h1 className="mb-3">Seu e-mail ainda não está na academia</h1><p className="text-sub">Você entrou como {email}. Peça para a academia cadastrar este e-mail e toque em verificar.</p><div className="mt-5 flex flex-wrap gap-2"><Botao tipo="lar" onClick={recarregar}>Verificar de novo</Botao><Botao onClick={() => setDono(true)}>Sou dono de academia</Botao></div></>}<Botao tipo="texto" className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
+    <><h1 className="mb-3">Seu e-mail ainda não está na academia</h1><p className="text-sub">Você entrou como {email}. Peça para a academia cadastrar este e-mail e toque em verificar.</p><div className="mt-5 flex flex-wrap gap-2"><Botao tipo="lar" onClick={recarregar}>Verificar de novo</Botao>{!PRONTA && <Botao onClick={() => setDono(true)}>Sou dono de academia</Botao>}</div></>}<Botao tipo="texto" className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
 }
 
 const MENU = {

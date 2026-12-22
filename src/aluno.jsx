@@ -46,7 +46,7 @@ export function Treino({ r }) {
   const { eu } = useApp(), q = useDados(() => comCopia('treino-' + eu.id, async () => { const [F, T, V] = await Promise.all([buscaFichas(eu.id), buscaTreinos(eu.id), buscaVideos()]); return { F: F.filter(f => f.ativa), T: T.slice(0, 150), V } }))
   return <Espera q={q}>{({ F, T, V }) => {
     const f = F.find(x => x.id === r[0]); if (f) return <Execucao key={f.id} f={f} T={T} V={V} />
-    return <><h1>Minha ficha</h1>{F.length ? <div className="space-y-3">{F.map(x => { const h = x.dias.includes(diaSem()) && x.inicio <= hoje(); return <button key={x.id} className={cx('flex min-h-20 w-full items-center gap-3 rounded-2xl bg-card p-4 text-left active:opacity-60', h && 'outline-2 outline-lar')} onClick={() => ir('treino/' + x.id)}><span className="min-w-0 flex-1"><b className="block font-tit text-2xl leading-tight font-extrabold">{x.nome}</b><span className="text-sub">{[x.dias.length ? [...x.dias].sort().map(d => DIA[d]).join(', ') : 'Sem dia fixo', pl(x.ficha_exercicios.length, 'exercício')].join('. ')}</span></span>{x.inicio > hoje() ? <Tag>Começa {dBR(x.inicio)}</Tag> : h ? <Tag cor="lar">Hoje</Tag> : <ChevronRight className="text-sub" />}</button> })}</div> : <Vazio>Seu personal ainda não montou sua ficha.</Vazio>}</>
+    return <><h1>Minha ficha</h1>{F.length ? <div className="space-y-3">{F.map(x => { const h = x.dias.includes(diaSem()) && x.inicio <= hoje(); return <button key={x.id} className={cx('flex min-h-20 w-full items-center gap-3 rounded-2xl bg-card p-4 text-left active:opacity-60', h && 'outline-2 outline-lar')} onClick={() => ir('treino/' + x.id)}>{x.ficha_exercicios[0] && <Mini ex={x.ficha_exercicios[0].exercicios} t="w-20" />}<span className="min-w-0 flex-1"><b className="block font-tit text-2xl leading-tight font-extrabold">{x.nome}</b><span className="text-sub">{[x.dias.length ? [...x.dias].sort().map(d => DIA[d]).join(', ') : 'Sem dia fixo', pl(x.ficha_exercicios.length, 'exercício')].join('. ')}</span></span>{x.inicio > hoje() ? <Tag>Começa {dBR(x.inicio)}</Tag> : h ? <Tag cor="lar">Hoje</Tag> : <ChevronRight className="text-sub" />}</button> })}</div> : <Vazio>Seu personal ainda não montou sua ficha.</Vazio>}</>
   }}</Espera>
 }
 // Linhas de séries: começam com o que o aluno fez da última vez (ou a carga sugerida) e as repetições da ficha
@@ -61,7 +61,7 @@ function Execucao({ f, T, V }) {
   const ant = useMemo(() => { const m = {}; for (const t of T) for (const e of t.treino_exercicios) m[e.exercicio_id] ??= e; return m }, [T]), rec = useMemo(() => recordes(T), [T])
   const lin = x => s.series[x.id] || linhas0(x, ant[x.exercicio_id]), feitos = X.filter(x => s.feitos[x.id]), i = X.findIndex(x => x.id === ab), a = X[i], com = s.iniciado_em || new Date().toISOString()
   // Vídeos da ficha ficam guardados para tocar sem internet
-  useEffect(() => { if (!NATIVO && navigator.serviceWorker?.controller) X.forEach(x => /^[a-z_]+$/.test(x.exercicios.animacao || '') && ['mp4', 'webp'].forEach(e => fetch(`${EX}/${x.exercicios.animacao}.${e}`).catch(() => {}))) }, [])
+  useEffect(() => { if (!NATIVO && navigator.serviceWorker?.controller) X.forEach(x => /^[a-z_]+$/.test(x.exercicios.animacao || '') && ['.mp4', '.webp', '-m.webp'].forEach(e => fetch(`${EX}/${x.exercicios.animacao}${e}`).catch(() => {}))) }, [])
   const descansa = x => { if (x.descanso) { som(); setCron({ fim: Date.now() + x.descanso * 1000, tot: x.descanso }) } }
   const muda = (x, L) => grava({ ...s, series: { ...s.series, [x.id]: L } })
   const marca = (x, k) => { // marca ou desmarca uma série

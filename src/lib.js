@@ -11,13 +11,14 @@ export const SITE = DEMO ? 'https://endereco-do-seu-site' : NATIVO ? c0.site : l
 // Instalado na tela inicial (iPhone enquanto não há App Store) conta como aplicativo
 export const INSTALADO = NATIVO || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone
 export const SO_DONO = !DEMO && !INSTALADO && !!c0.soDono // o site no navegador atende só o dono; aluno e personal usam o aplicativo
+export const PRONTA = !!c0.academiaPronta
 export const LOJAS = c0.lojas || {}
 const c = DEMO ? { url: 'https://demo', chave: 'demo' } : c0
 export const configurado = /^https?:\/\//.test(c.url || '') && !/COLE/.test(c.chave || 'COLE')
 export const sb = configurado ? createClient(c.url.trim().replace(/\/+$/, ''), c.chave.trim(), { auth: { flowType: 'implicit' } }) : null
 
 const PT = [[/invalid login/i, 'E-mail ou senha incorretos.'], [/not confirmed/i, 'Confirme seu e-mail antes de entrar. O link chegou na sua caixa de entrada.'], [/already registered/i, 'Este e-mail já tem conta. Entre ou recupere a senha.'],
-[/password should|weak/i, 'Use uma senha mais forte, com pelo menos 8 caracteres.'], [/rate limit|security purposes/i, 'Muitas tentativas. Espere alguns minutos.'], [/sending confirmation|sending recovery|not authorized|email address.*invalid/i, 'Não consegui enviar o e-mail. Confira o endereço ou avise a academia.'], [/could not find the function|schema cache|PGRST202/i, 'O banco de dados ainda não foi instalado. Rode o arquivo 1-banco.sql no Supabase.'], [/jwt expired|invalid jwt/i, 'Sua sessão venceu. Saia e entre de novo.'], [/failed to fetch|network|load failed/i, 'Sem conexão. Confira a internet e tente de novo.'],
+[/password should|weak/i, 'Use uma senha mais forte, com pelo menos 8 caracteres.'], [/email rate limit/i, 'Muita gente criou conta agora há pouco. Tente de novo daqui a uma hora.'], [/rate limit|security purposes/i, 'Muitas tentativas. Espere alguns minutos.'], [/sending confirmation|sending recovery|not authorized|email address.*invalid/i, 'Não consegui enviar o e-mail. Confira o endereço ou avise a academia.'], [/could not find the function|schema cache|PGRST202/i, 'O banco de dados ainda não foi instalado. Rode o arquivo 1-banco.sql no Supabase.'], [/jwt expired|invalid jwt/i, 'Sua sessão venceu. Saia e entre de novo.'], [/failed to fetch|network|load failed/i, 'Sem conexão. Confira a internet e tente de novo.'],
 [/duplicate key.*pagamentos/i, 'Este mês já está pago.'], [/duplicate key/i, 'Este cadastro já existe.'], [/check constraint/i, 'Confira os valores preenchidos.'], [/row-level security|permission denied/i, 'Você não tem permissão para isso.'], [/exceeded the maximum|too large/i, 'O arquivo é grande demais.'], [/different from the old/i, 'A senha nova precisa ser diferente da antiga.']]
 export const erroPT = e => { const m = e?.message || String(e); if (e?.meu || e?.code === 'P0001') return m; for (const [r, t] of PT) if (r.test(m)) return t; return 'Algo deu errado. Tente de novo.' }
 // Erro com mensagem nossa, mostrada como está

@@ -3,7 +3,7 @@ import { Check as Check2, ChevronRight, ImagePlus, Search, Send, Trash2 } from '
 import { dBR, DEMO, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, subir, useDados, useUrl } from './lib'
 import { Mensalidade } from './aluno'
 import { lembretes } from './nativo'
-import { Abas, Acao, Botao, Campo, Card, Check, cx, Dobra, Espera, Form, Foto, Item, Lista, Modal, Movimento, Parado, Privacidade, useApp, Vazio } from './ui'
+import { Abas, Acao, Botao, Campo, Card, Check, cx, Dobra, Espera, Form, Foto, Item, Lista, Modal, Movimento, Parado, Privacidade, Retrato, useApp, Vazio } from './ui'
 
 export const Enviar = ({ aceita, faz, children, feito, tipo = 'cinza' }) => {
   const { toast } = useApp(), [r, setR] = useState(false), ref = useRef()
@@ -23,7 +23,7 @@ export const ComoFazer = ({ ex, semMusculo }) => <div className="space-y-4">
   {!semMusculo && <p><b className="font-semibold text-lar">Onde pega:</b> {ex.musculos || ex.grupo}</p>}{ex.equipamento && <p><b className="font-semibold">Equipamento:</b> {ex.equipamento}</p>}
   {ex.instrucoes?.length > 0 && <div><h3>Como fazer</h3><ol className="mt-1 list-decimal space-y-1 pl-5">{ex.instrucoes.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
   {ex.cuidados?.length > 0 && <div><h3>Cuidados</h3><ul className="mt-1 list-disc space-y-1 pl-5">{ex.cuidados.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}</div>
-export const Mini = ({ ex, t = 'w-16' }) => <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-lg bg-card2', t)} style={{ aspectRatio: '1' }}>{ex.animacao ? <Parado slug={ex.animacao} t={1} className="w-full" /> : <span className="text-sm text-sub">{ex.grupo}</span>}</span>
+export const Mini = ({ ex, t = 'w-16' }) => <span className={cx('grid shrink-0 place-items-center overflow-hidden rounded-lg bg-card2', t)} style={{ aspectRatio: '1' }}>{ex.animacao ? <Retrato slug={ex.animacao} className="w-full" /> : <span className="text-sm text-sub">{ex.grupo}</span>}</span>
 const linhas = s => (s || '').split('\n').map(x => x.trim()).filter(Boolean)
 
 export function Biblioteca({ escolher, na = [] }) {

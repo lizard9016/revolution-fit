@@ -1,4 +1,5 @@
 // Supabase de mentira, só para testes: login, arquivos e PostgREST de verdade com as regras de verdade.
+process.on('uncaughtException', e => { if (!/terminat|connection|57P01/i.test(e.message + e.code)) throw e }) // o banco é recriado entre os testes
 import http from 'http'; import fs from 'fs'; import path from 'path'; import pg from 'pg'; import jwt from 'jsonwebtoken'
 const K = 'segredo-de-teste-com-mais-de-32-caracteres!!', db = new pg.Pool({ connectionString: 'postgres://postgres:x@localhost/rf' })
 const como = async (sub, sql, v) => { const c = await db.connect(); try { await c.query('begin'); await c.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ sub })]); await c.query('set local role authenticated'); const r = await c.query(sql, v); await c.query('commit'); return r } catch (e) { await c.query('rollback'); throw e } finally { c.release() } }

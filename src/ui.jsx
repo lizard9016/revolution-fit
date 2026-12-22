@@ -99,6 +99,8 @@ function Frase({ v, slug }) {
   useEffect(() => { let id, u = ''; const g = () => { id = requestAnimationFrame(g); const x = fase(slug, v.current?.currentTime || 0); if (x && x.t !== u) { u = x.t; setF(x) } }; if (fase(slug, 0)) g(); return () => cancelAnimationFrame(id) }, [slug])
   return <p aria-hidden className="flex-1 leading-tight">{f && <><b className="block font-tit text-[22px] leading-none font-extrabold">{f.t}</b>{f.ar && <span className="text-sm text-sub">{f.ar}</span>}</>}</p>
 }
+// Miniatura das listas: a pose mais clara, bem de perto
+export const Retrato = ({ slug, className }) => slugOk(slug) ? <img src={arq(slug + '-m', 'webp')} alt="" loading="lazy" decoding="async" width="360" height="360" className={cx('aspect-square bg-card2 object-cover', className)} /> : null
 export const Parado = ({ slug, t = 0, className }) => slugOk(slug) ? <div aria-hidden className={cx('aspect-square', className)} style={meio(slug, t)} /> : null
 export function Logo({ a, t = 36 }) {
   return <span className="flex min-w-0 items-center gap-2.5"><img src={a?.logo || './icone-192.png'} alt="" className="shrink-0 rounded-lg object-contain" style={{ width: t, height: t }} /><b className="truncate font-tit text-2xl leading-none font-extrabold">{a?.nome || 'Revolution Fit'}</b></span>
