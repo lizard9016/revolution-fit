@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, MessageCircle, Trash2 } from 'lucide-react'
-import { dBR, dec, DIA, dias, falha, GRUPOS, guardar, haDias, hoje, ESFORCO, ir, iso, ler, PERGUNTAS, maisDias, num, ok, PLANO, pl, sb, sem, LOJAS, NATIVO, SITE, SO_DONO, useDados, zap, zapCom } from './lib'
+import { dBR, dec, DIA, dias, falha, GRUPOS, guardar, haDias, hoje, ESFORCO, ir, iso, ler, PERGUNTAS, maisDias, num, ok, PLANO, pl, sb, sem, INSTALADO, LOJAS, SITE, SO_DONO, useDados, zap, zapCom } from './lib'
 import { Abas, Acao, Botao, Campo, Card, Check, cx, Espera, Form, Foto, Item, Lista, Modal, Num, Nums, Rodape, Tag, useApp, Vazio } from './ui'
 import { Biblioteca, Chat, Instalar, Mini } from './comum'
 import { buscaFichas, buscaTreinos, Evolucao, medidas, Metas } from './aluno'
@@ -9,7 +9,7 @@ const resumo = () => ok(sb.rpc('resumo_alunos'))
 export const parado = a => a.ativo && a.fichas > 0 && (a.ultimo == null ? dias(iso(new Date(a.criado_em))) > 7 : dias(a.ultimo) > 7)
 
 export function Convite({ p, fechar }) {
-  const { eu, toast } = useApp(), site = SITE, t = `Oi, ${p.nome.split(' ')[0]}! Seu acesso ao aplicativo da ${eu.academia.nome} está pronto. ${SO_DONO || NATIVO ? `Baixe o aplicativo${LOJAS.iphone ? ' no iPhone: ' + LOJAS.iphone : ''}${LOJAS.android ? ' no Android: ' + LOJAS.android : ''}` : `Abra ${site}`}, toque em "Criar conta" e use este e-mail: ${p.email}`, z = zap(p.telefone)
+  const { eu, toast } = useApp(), site = SITE, t = `Oi, ${p.nome.split(' ')[0]}! Seu acesso ao aplicativo da ${eu.academia.nome} está pronto. ${SO_DONO || INSTALADO ? `No Android, baixe aqui: ${LOJAS.android || site}. No iPhone, ${LOJAS.iphone ? 'baixe aqui: ' + LOJAS.iphone : `abra ${site} no Safari, toque em Compartilhar e em Adicionar à Tela de Início`}. Depois abra o aplicativo` : `Abra ${site}`}, toque em "Criar conta" e use este e-mail: ${p.email}`, z = zap(p.telefone)
   return <Modal titulo="Cadastro pronto" fechar={fechar}><p className="mb-3 text-sub">Mande este convite. Ao criar a conta com esse e-mail, a pessoa já entra no lugar certo.</p><p className="rounded-xl bg-card2 p-3 wrap-anywhere">{t}</p><div className="mt-4 flex flex-wrap gap-2">{z && <a href={z + '?text=' + encodeURIComponent(t)} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center rounded-lg bg-lar px-4 font-semibold text-black">Enviar pelo WhatsApp</a>}<Botao onClick={() => navigator.clipboard.writeText(t).then(() => toast('Convite copiado'), () => toast('Segure o texto para copiar', 1))}>Copiar convite</Botao></div></Modal>
 }
 export function FormAluno({ ini, personais, salvo }) {

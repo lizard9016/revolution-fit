@@ -1,4 +1,4 @@
-# Monta o aplicativo de teste para Android e deixa pronto para baixar na página de versões do projeto
+# Monta o aplicativo para Android e deixa pronto para baixar na página de versões do projeto
 name: Aplicativo Android
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
@@ -16,17 +16,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: npm ci
-      - run: bash compilar-app.sh teste && npx cap sync android
-      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-        working-directory: android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk RevolutionFit-teste.apk
       - run: bash compilar-app.sh real && npx cap sync android
-      - run: ./gradlew assemblePrevia --no-daemon
+      - run: chmod +x gradlew && ./gradlew assemblePrevia --no-daemon
         working-directory: android
       - run: cp android/app/build/outputs/apk/previa/app-previa.apk RevolutionFit.apk
       - name: Publicar
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          N="RevolutionFit.apk: o aplicativo da academia, entra com e-mail e senha. RevolutionFit-teste.apk: pessoas e valores inventados. No Android, baixe e toque no arquivo para instalar."
+          N="No Android, baixe RevolutionFit.apk e toque no arquivo para instalar. Entre com o e-mail cadastrado pela academia."
           gh release view teste >/dev/null 2>&1 && gh release edit teste --title "Aplicativo Android" --notes "$N" || gh release create teste --prerelease --title "Aplicativo Android" --notes "$N"
-          gh release upload teste RevolutionFit.apk RevolutionFit-teste.apk --clobber
+          gh release upload teste RevolutionFit.apk --clobber
+          gh release delete-asset teste RevolutionFit-teste.apk --yes || true

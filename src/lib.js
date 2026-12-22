@@ -8,7 +8,9 @@ export const EX = HOSP ? '../exercicios' : './exercicios'
 const c0 = (typeof window !== 'undefined' && window.RF_CONFIG) || {}
 // Endereço do site: é para lá que vão os links dos e-mails, mesmo quando a pessoa está no aplicativo
 export const SITE = DEMO ? 'https://endereco-do-seu-site' : NATIVO ? c0.site : location.origin + location.pathname
-export const SO_DONO = !DEMO && !NATIVO && !!c0.soDono // o site atende só o dono; aluno e personal usam o aplicativo
+// Instalado na tela inicial (iPhone enquanto não há App Store) conta como aplicativo
+export const INSTALADO = NATIVO || (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone
+export const SO_DONO = !DEMO && !INSTALADO && !!c0.soDono // o site no navegador atende só o dono; aluno e personal usam o aplicativo
 export const LOJAS = c0.lojas || {}
 const c = DEMO ? { url: 'https://demo', chave: 'demo' } : c0
 export const configurado = /^https?:\/\//.test(c.url || '') && !/COLE/.test(c.chave || 'COLE')

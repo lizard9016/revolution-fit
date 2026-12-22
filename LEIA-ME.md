@@ -10,7 +10,7 @@ O GitHub monta o aplicativo e hospeda o site, sem custo, porque o projeto é pú
 
 1. Crie o repositório público `revolution-fit` e envie o projeto para o ramo `main`.
 2. Em **Settings > Pages**, escolha **GitHub Actions** em Source.
-3. Em **Actions** aparecem três montagens: site do dono, aplicativo Android de teste e aplicativo iPhone.
+3. Em **Actions** aparecem três montagens: site do dono, aplicativo Android e aplicativo iPhone.
 
 O site fica em `https://SEU-USUARIO.github.io/revolution-fit/`. Se o endereço for outro, troque `site` em `public/config.js`.
 
@@ -31,10 +31,12 @@ O envio que vem no Supabase só funciona para os membros do próprio projeto.
 
 ## 4. Android
 
-- **Teste:** na página do projeto no GitHub, em **Releases**, baixe `RevolutionFit-teste.apk` no celular e toque para instalar. Tem pessoas inventadas.
+- **Agora:** na página do projeto no GitHub, em **Releases**, baixe `RevolutionFit.apk` no celular e toque para instalar. Entra com e-mail e senha.
 - **Loja:** exige conta no Google Play Console. Conta pessoal nova precisa de um teste com 12 pessoas por 14 dias antes de publicar.
 
 ## 5. iPhone
+
+**Enquanto não houver App Store:** a pessoa abre o endereço do site no Safari e usa **Adicionar à Tela de Início**. Aberto pelo ícone, o site funciona como aplicativo para aluno e personal; no navegador, ele atende só o dono.
 
 A Apple só deixa instalar aplicativo de quem tem a conta **Apple Developer Program**, paga por ano. Com ela:
 

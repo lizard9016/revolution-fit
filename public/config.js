@@ -5,5 +5,5 @@ window.RF_CONFIG = {
   chave: 'sb_publishable_Qu2rTV5JZnEu1Po2ARbuIQ_K8fxfDPr',
   site: 'https://lizard9016.github.io/revolution-fit/', // endereço do site do dono; os links dos e-mails abrem nele
   soDono: true, // o site atende só o dono; aluno e personal usam o aplicativo
-  lojas: { iphone: '', android: '' }, // links das lojas, quando existirem
+  lojas: { iphone: '', android: 'https://github.com/lizard9016/revolution-fit/releases/download/teste/RevolutionFit.apk' }, // links das lojas, quando existirem
 }

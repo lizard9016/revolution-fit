@@ -3,12 +3,16 @@
 import subprocess, time, json
 from playwright.sync_api import sync_playwright as S
 U = 'http://localhost:4000/'; er = []
-def pg(b, **k): c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', **k); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); return g
+def pg(b, **k): c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', service_workers='block', **k); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); return g
 def entra(g, e): g.goto(U); g.get_by_label('E-mail').fill(e); g.get_by_label('Senha').fill('senha12345'); g.click('button[type=submit]')
 with S() as p:
     b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     g = pg(b); g.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="window.RF_CONFIG={url:location.origin,chave:'publica',soDono:true,lojas:{iphone:'https://exemplo.com/i'}}"))
-    entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Agora abra o aplicativo'); assert g.locator('nav').count() == 0; g.wait_for_selector('text=Baixar para iPhone'); g.click('text=Sair'); entra(g, 'dono@rev.com'); g.wait_for_selector('text=alunos ativos'); print('site só para o dono')
+    entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Conta pronta'); assert g.locator('nav').count() == 0; g.wait_for_selector('text=Baixar para iPhone'); g.click('text=Sair'); entra(g, 'dono@rev.com'); g.wait_for_selector('text=alunos ativos'); print('site só para o dono')
+    cfg = lambda r: r.fulfill(content_type='text/javascript', body="window.RF_CONFIG={url:location.origin,chave:'publica',soDono:true,lojas:{android:'https://exemplo.com/a.apk'}}"); ip = {k: v for k, v in p.devices['iPhone 14'].items() if k != 'default_browser_type'}; ip.pop('viewport')
+    g = pg(b, **ip); g.route('**/config.js', cfg); g.goto(U); g.wait_for_selector('text=Instale no celular'); assert g.locator('text=Baixar para Android').count() == 0; entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Conta pronta'); g.wait_for_selector('text=Adicionar à Tela de Início'); g.screenshot(path='/tmp/ip1.png')
+    g = pg(b, **ip); g.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})"); g.route('**/config.js', cfg); g.goto(U); g.wait_for_selector('h1:has-text("Entrar")'); assert g.locator('text=Instale no celular').count() == 0; g.screenshot(path='/tmp/ip2.png'); entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Olá, Paulo'); print('iPhone: no navegador ensina a instalar, instalado abre completo')
+    g = pg(b, user_agent=p.devices['Pixel 7']['user_agent']); g.route('**/config.js', cfg); g.goto(U); g.wait_for_selector('text=Baixar para Android'); entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Conta pronta'); g.wait_for_selector('text=Baixar para Android'); print('Android: oferece o arquivo')
     g = pg(b); entra(g, 'paulo@rev.com'); g.wait_for_selector('text=Olá, Paulo'); g.evaluate("location.hash='#/perfil'"); g.click('text=Excluir minha conta'); g.get_by_label('Escreva EXCLUIR').fill('sim'); g.click('text=Excluir para sempre'); g.wait_for_selector('text=Escreva EXCLUIR para confirmar.'); g.get_by_label('Escreva EXCLUIR').fill('excluir'); g.click('text=Excluir para sempre'); g.wait_for_selector('h1:has-text("Entrar")'); entra(g, 'paulo@rev.com'); g.wait_for_selector('text=E-mail ou senha incorretos'); print('conta excluída de verdade')
     # aplicativo de teste dentro da ponte nativa
     s = subprocess.Popen(['python3', '-m', 'http.server', '4900', '-d', 'app-web'], stderr=-3, stdout=-3); time.sleep(1); ch = []

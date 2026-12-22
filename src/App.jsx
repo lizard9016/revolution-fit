@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
-import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, LOJAS, rotaAtual, SITE, SO_DONO } from './lib'
+import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, rotaAtual, SITE, SO_DONO } from './lib'
 import { botaoVoltar } from './nativo'
 import { Acao, Botao, Campo, Card, Ctx, cx, Foto, Form, Logo, Movimento, Privacidade } from './ui'
 import * as Al from './aluno'
@@ -28,7 +28,7 @@ function Entrada() {
         {m === 'criar' && <p className="mb-4 text-sub">Use o mesmo e-mail que a academia cadastrou. Seu acesso de aluno ou personal é reconhecido por ele.</p>}
         <Form key={m} ini={{}} salvar={faz} botao={m === 'senha' ? 'Enviar link' : T[m]}>{c => <><Campo r="E-mail" type="email" className="col-span-2" {...c('email', { autoComplete: 'email', inputMode: 'email' })} />{m !== 'senha' && <Campo r="Senha" type="password" className="col-span-2" {...c('senha', { autoComplete: m === 'criar' ? 'new-password' : 'current-password' })} />}</>}</Form>
         <div className="mt-5 flex flex-wrap gap-2">{m !== 'entrar' && <Botao tipo="texto" onClick={() => vai('entrar')}>Já tenho conta</Botao>}{m !== 'criar' && <Botao tipo="texto" onClick={() => vai('criar')}>Criar conta</Botao>}{m !== 'senha' && <Botao tipo="texto" onClick={() => vai('senha')}>Esqueci a senha</Botao>}<Privacidade /></div></>}
-      <div className="mt-5"><Co.Instalar /></div></div></main>
+      <div className="mt-5"><Co.Instalar />{!INSTALADO && CEL && !IOS && LOJAS.android && <Card><h2>Baixe o aplicativo</h2><a href={LOJAS.android} className="mt-3 inline-flex min-h-12 items-center rounded-xl bg-card2 px-4 font-semibold">Baixar para Android</a></Card>}</div></div></main>
 }
 function Escolha() {
   const P = sb.auth.pessoas(), entra = p => { ir(''); sb.auth.signInWithPassword({ email: p.email }) }, B = [['dono', 'Dono da academia', 'Alunos, personais, financeiro e relatórios'], ['personal', 'Personal', 'Fichas, metas e acompanhamento'], ['aluno', 'Aluno', 'Treino do dia, animações e progresso']], pri = B.map(b => P.find(p => p.papel === b[0]))
@@ -93,7 +93,7 @@ export default function App() {
   // Volta ao aplicativo: confere de novo se a conta segue ativa e o que mudou nela
   useEffect(() => { if (!uid) return; let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (saiu && Date.now() - saiu > 120000) recarregar() }; document.addEventListener('visibilitychange', v); addEventListener('online', recarregar); return () => { document.removeEventListener('visibilitychange', v); removeEventListener('online', recarregar) } }, [uid])
   let t
-  if (!sb) t = <Centro><h1 className="mb-3">O aplicativo ainda não foi ligado</h1><p className="text-sub">Falta ligar o banco de dados da academia. Enquanto isso, dá para conhecer tudo na versão de teste.</p><a href="./teste/" className="mt-5 inline-flex min-h-12 items-center rounded-xl bg-lar px-4 font-semibold text-black">Abrir versão de teste</a><p className="mt-8 text-sm text-sub">Para quem cuida do site: cole a URL e a chave pública do Supabase em config.js.</p></Centro>
+  if (!sb) t = <Centro><h1 className="mb-3">O aplicativo ainda não foi ligado</h1><p className="text-sub">Falta ligar o banco de dados da academia, volte daqui a pouco.</p><p className="mt-8 text-sm text-sub">Para quem cuida do site: cole a URL e a chave pública do Supabase em config.js.</p></Centro>
   else if (rec && s) t = <NovaSenha pronto={() => setRec(false)} />
   else if (s === null) t = DEMO ? <Escolha /> : <Entrada />
   else if (err && !eu) t = <Centro><p>{err}</p><Botao className="mt-4" onClick={recarregar}>Tentar de novo</Botao></Centro>
@@ -105,7 +105,9 @@ export default function App() {
   return <Ctx.Provider value={{ eu, toast, recarregar }}>{t}{tst && <Aviso key={tst.k} {...tst} />}</Ctx.Provider>
 }
 // O site é só do dono. Quem confirma o e-mail ou troca a senha pelo link cai aqui e segue para o aplicativo
-const UseApp = ({ eu }) => <Centro><h1 className="mb-3">Tudo certo, {eu.nome.split(' ')[0]}</h1><p className="text-sub">Sua conta está pronta. Agora abra o aplicativo {eu.academia.nome} no celular e entre com {eu.email} e a sua senha.</p>{(LOJAS.iphone || LOJAS.android) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone'], ['android', 'Baixar para Android']].map(([k, n]) => LOJAS[k] && <a key={k} href={LOJAS[k]} className="inline-flex min-h-12 items-center rounded-xl bg-lar px-4 font-semibold text-black">{n}</a>)}</div>}<Botao className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
+const IOS = /iphone|ipad|ipod/i.test(navigator.userAgent), CEL = IOS || /android/i.test(navigator.userAgent)
+const UseApp = ({ eu }) => <Centro><h1 className="mb-3">Conta pronta, {eu.nome.split(' ')[0]}</h1><p className="text-sub">{CEL ? `Agora instale o aplicativo ${eu.academia.nome} e entre com ${eu.email} e a sua senha.` : `Agora pegue o celular: no Android, baixe o aplicativo; no iPhone, abra ${SITE} no Safari e adicione à Tela de Início. Entre com ${eu.email} e a sua senha.`}</p>
+  {(LOJAS.android && !IOS || LOJAS.iphone) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone', !CEL || IOS], ['android', 'Baixar para Android', !IOS]].map(([k, n, v]) => v && LOJAS[k] && <a key={k} href={LOJAS[k]} className="inline-flex min-h-12 items-center rounded-xl bg-lar px-4 font-semibold text-black">{n}</a>)}</div>}{IOS && !LOJAS.iphone && <div className="mt-5"><Co.Instalar /></div>}<Botao className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
 // Se uma tela quebrar, mostra uma saída em vez de tela preta
 class Barreira extends Component {
   state = { e: null }

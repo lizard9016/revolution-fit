@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check as Check2, ChevronRight, ImagePlus, Search, Send, Trash2 } from 'lucide-react'
-import { dBR, DEMO, DIAS, HOSP, NATIVO, SO_DONO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, subir, useDados, useUrl } from './lib'
+import { dBR, DEMO, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, subir, useDados, useUrl } from './lib'
 import { Mensalidade } from './aluno'
 import { lembretes } from './nativo'
 import { Abas, Acao, Botao, Campo, Card, Check, cx, Dobra, Espera, Form, Foto, Item, Lista, Modal, Movimento, Parado, Privacidade, useApp, Vazio } from './ui'
@@ -80,7 +80,7 @@ export function Instalar({ fechavel }) {
   const [, f] = useState(0), [fora, setFora] = useState(() => fechavel && ler('rf-instalar'))
   useEffect(() => { const g = () => f(x => x + 1); ouve.add(g); return () => ouve.delete(g) }, [])
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), cel = ios || /android/i.test(navigator.userAgent)
-  if (NATIVO || SO_DONO || (DEMO && !HOSP) || fora || !cel || matchMedia('(display-mode: standalone)').matches || navigator.standalone) return null
+  if (INSTALADO || (DEMO && !HOSP) || fora || !cel || (!ios && LOJAS.android)) return null
   return <Card><h2>Instale no celular</h2>{convite ? <p className="mt-1 text-sub">Fica com ícone na tela inicial e abre em tela cheia.</p> : <ol className="mt-2 list-decimal space-y-1 pl-5 text-sub">{(ios ? ['No Safari, toque em Compartilhar. Se não aparecer, toque antes nos três pontos', 'Escolha Adicionar à Tela de Início', 'Deixe Abrir como app web ligado, se aparecer, e toque em Adicionar'] : ['Abra o menu do navegador', 'Toque em Instalar aplicativo ou Adicionar à tela inicial']).map(x => <li key={x}>{x}</li>)}</ol>}<div className="mt-3 flex gap-2 empty:hidden">{convite && <Botao tipo="lar" onClick={async () => { await convite.prompt(); convite = null; f(x => x + 1) }}>Instalar</Botao>}{fechavel && <Botao tipo="texto" onClick={() => { guardar('rf-instalar', 1); setFora(true) }}>Agora não</Botao>}</div></Card>
 }
 
