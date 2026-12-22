@@ -34,6 +34,15 @@ O envio que vem no Supabase só funciona para os membros do próprio projeto.
 - **Agora:** na página do projeto no GitHub, em **Releases**, baixe `RevolutionFit.apk` no celular e toque para instalar. Entra com e-mail e senha.
 - **Loja:** exige conta no Google Play Console. Conta pessoal nova precisa de um teste com 12 pessoas por 14 dias antes de publicar.
 
+## Entrar com Google
+
+O botão **Continuar com Google** aparece sozinho quando o login está ligado no Supabase. Quem entra por ele não precisa confirmar e-mail.
+
+1. Em https://console.cloud.google.com crie um projeto, abra **Google Auth Platform**, preencha o nome do aplicativo e o e-mail, com público **Externo**, e publique.
+2. Em **Clients > Create client**, tipo **Web application**. Em **Authorized redirect URIs** coloque `https://gktvcsasfvefcyuqeaym.supabase.co/auth/v1/callback`. Guarde o Client ID e o Client Secret.
+3. No Supabase, em **Authentication > Sign In / Providers > Google**, ligue e cole os dois.
+4. Em **Authentication > URL Configuration**, deixe em **Redirect URLs**: `https://lizard9016.github.io/revolution-fit/` e `revolutionfit://entrar` (este é o caminho de volta para o aplicativo).
+
 ## 5. iPhone
 
 **Enquanto não houver App Store:** a pessoa abre o endereço do site no Safari e usa **Adicionar à Tela de Início**. Aberto pelo ícone, o site funciona como aplicativo para aluno e personal; no navegador, ele atende só o dono.

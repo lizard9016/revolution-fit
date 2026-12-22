@@ -95,6 +95,17 @@ create table if not exists ficha_exercicios (
   carga numeric(7,2) check (carga >= 0), observacao text not null default ''
 );
 create index if not exists ficha_ex on ficha_exercicios (ficha_id, ordem);
+-- Modelos de treino guardados pelo personal: uma lista de treinos com os exercícios de cada um
+create table if not exists modelos (
+  id uuid primary key default gen_random_uuid(),
+  academia_id uuid not null references academias on delete cascade,
+  autor_id uuid references perfis on delete set null,
+  nome text not null check (length(trim(nome)) between 1 and 80),
+  treinos jsonb not null check (jsonb_typeof(treinos) = 'array' and jsonb_array_length(treinos) between 1 and 7 and length(treinos::text) < 100000),
+  criado_em timestamptz not null default now()
+);
+create index if not exists modelos_academia on modelos (academia_id);
+create index if not exists modelos_autor on modelos (autor_id);
 create table if not exists treinos (
   id uuid primary key default gen_random_uuid(),
   aluno_id uuid not null references alunos on delete cascade,
@@ -224,7 +235,7 @@ $$ select a = app.id() or exists (select 1 from alunos where id = a and autoriza
 do $$ declare t text; r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' and policyname like 'rf_%' loop
     execute format('drop policy %I on %I', r.policyname, r.tablename); end loop;
-  foreach t in array array['academias','perfis','personais','alunos','observacoes','acompanhamentos','exercicios','videos','fichas','ficha_exercicios',
+  foreach t in array array['academias','perfis','personais','alunos','observacoes','acompanhamentos','exercicios','videos','fichas','ficha_exercicios','modelos',
     'treinos','treino_exercicios','saude','evolucao','avaliacoes','metas','mensagens','avisos','notificacoes','pagamentos','despesas'] loop
     execute format('alter table %I enable row level security', t);
     execute format('revoke all on %I from anon, authenticated', t);
@@ -257,6 +268,10 @@ create policy rf_ver on videos for select to authenticated using (academia_id = 
 create policy rf_tudo on videos for all to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'))
   with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal') and exists (select 1 from exercicios e where e.id = exercicio_id));
 
+create policy rf_ver on modelos for select to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
+create policy rf_criar on modelos for insert to authenticated with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal') and autor_id = (select app.id()));
+create policy rf_mudar on modelos for update to authenticated using (academia_id = (select app.academia()) and ((select app.papel()) = 'dono' or ((select app.papel()) = 'personal' and autor_id = (select app.id()))));
+create policy rf_apagar on modelos for delete to authenticated using (academia_id = (select app.academia()) and ((select app.papel()) = 'dono' or ((select app.papel()) = 'personal' and autor_id = (select app.id()))));
 create policy rf_ver on fichas for select to authenticated using (aluno_id in (select app.vejo()));
 create policy rf_tudo on fichas for all to authenticated using (aluno_id in (select app.meus()));
 create policy rf_ver on ficha_exercicios for select to authenticated using (ficha_id in (select id from fichas));

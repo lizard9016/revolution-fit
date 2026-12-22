@@ -61,7 +61,7 @@ function Execucao({ f, T, V }) {
   const ant = useMemo(() => { const m = {}; for (const t of T) for (const e of t.treino_exercicios) m[e.exercicio_id] ??= e; return m }, [T]), rec = useMemo(() => recordes(T), [T])
   const lin = x => s.series[x.id] || linhas0(x, ant[x.exercicio_id]), feitos = X.filter(x => s.feitos[x.id]), i = X.findIndex(x => x.id === ab), a = X[i], com = s.iniciado_em || new Date().toISOString()
   // Vídeos da ficha ficam guardados para tocar sem internet
-  useEffect(() => { if (!NATIVO && navigator.serviceWorker?.controller) X.forEach(x => /^[a-z_]+$/.test(x.exercicios.animacao || '') && ['.mp4', '.webp', '-m.webp'].forEach(e => fetch(`${EX}/${x.exercicios.animacao}${e}`).catch(() => {}))) }, [])
+  useEffect(() => { if (!NATIVO && navigator.serviceWorker?.controller) X.forEach(x => /^[a-z_]+$/.test(x.exercicios.animacao || '') && ['.mp4', '-2.mp4', '.webp', '-m.webp'].forEach(e => fetch(`${EX}/${x.exercicios.animacao}${e}`).catch(() => {}))) }, [])
   const descansa = x => { if (x.descanso) { som(); setCron({ fim: Date.now() + x.descanso * 1000, tot: x.descanso }) } }
   const muda = (x, L) => grava({ ...s, series: { ...s.series, [x.id]: L } })
   const marca = (x, k) => { // marca ou desmarca uma série

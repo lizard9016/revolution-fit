@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Play, Rotate3d, X } from 'lucide-react'
 import { fase } from './fases'
 import { DEMO, erroPT, EX, useUrl } from './lib'
@@ -80,18 +80,40 @@ export const Progresso = ({ v, t }) => <div className="h-2.5 overflow-hidden rou
 // Vídeo do exercício (corpo 3D). O .webp guarda a posição inicial e a final lado a lado.
 const arq = (s, e) => `${EX}/${s}.${e}`, slugOk = s => /^[a-z_]+$/.test(s || '')
 const meio = (slug, t) => ({ backgroundImage: `url(${arq(slug, 'webp')})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#191919' })
-export function Movimento({ slug, nome, solto, simples }) {
-  const ref = useRef(), [on, setOn] = useState(false), [len, setLen] = useState(false), [viu, setViu] = useState(false), [ang, setAng] = useState(''), [src, setSrc] = useState(DEMO ? null : arq(slug, 'mp4'))
-  // Na versão de teste o vídeo é baixado inteiro antes: alguns iPhones não tocam direto dessa hospedagem
-  useEffect(() => { if (!DEMO) return setSrc(arq(slug + ang, 'mp4')); let u, vivo = true; fetch(arq(slug + ang, 'mp4')).then(r => r.blob()).then(b => { if (vivo) setSrc(u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))) }).catch(() => vivo && setSrc(arq(slug + ang, 'mp4'))); return () => { vivo = false; if (u) URL.revokeObjectURL(u) } }, [slug, ang])
-  useEffect(() => { const v = ref.current; if (!v) return; v.muted = true; if (!matchMedia('(prefers-reduced-motion:reduce)').matches) v.play().catch(() => {}) }, [slug, src])
-  useEffect(() => { if (ref.current) ref.current.playbackRate = len ? .5 : 1 }, [len, viu, src])
-  if (!slugOk(slug)) return null
-  const alterna = () => { const v = ref.current; v.paused ? v.play().catch(() => {}) : v.pause() }
+// Na versão de teste o vídeo é baixado inteiro antes: alguns iPhones não tocam direto dessa hospedagem
+function useVideo(nome, liga) {
+  const [src, setSrc] = useState(!DEMO && liga ? arq(nome, 'mp4') : null)
+  useEffect(() => { if (!liga) return; const f = arq(nome, 'mp4'); if (!DEMO) return setSrc(f); let u, vivo = true; fetch(f).then(r => r.blob()).then(b => { if (vivo) setSrc(u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))) }).catch(() => vivo && setSrc(f)); return () => { vivo = false; if (u) URL.revokeObjectURL(u) } }, [nome, liga])
+  return src
+}
+export const Movimento = p => slugOk(p.slug) ? <Mov key={p.slug} {...p} /> : null
+// Os dois lados ficam carregados, um por cima do outro. Na troca, o que está na tela só sai quando o outro já está no mesmo ponto do movimento.
+function Mov({ slug, nome, solto, simples }) {
+  const A = useRef(), B = useRef(), at = useRef(null), vez = useRef(0), atraso = useRef(.12), [on, setOn] = useState(false), [len, setLen] = useState(false), [viu, setViu] = useState(false), [lado, setLado] = useState(0), [quer, setQuer] = useState(0), [semB, setSemB] = useState(false)
+  const sA = useVideo(slug, true), sB = useVideo(slug + '-2', viu && !simples)
+  useEffect(() => { const v = A.current; at.current ||= v; v.muted = true; if (sA && !matchMedia('(prefers-reduced-motion:reduce)').matches) v.play().catch(() => {}) }, [sA])
+  useEffect(() => { for (const v of [A.current, B.current]) if (v) { v.muted = true; v.defaultPlaybackRate = v.playbackRate = len ? .5 : 1 } }, [len, viu, sA, sB])
+  useLayoutEffect(() => { (lado ? A : B).current?.pause() }, [lado]) // só para o que já saiu da tela
+  const alterna = () => { const v = at.current; v.paused ? v.play().catch(() => {}) : v.pause() }
+  const troca = () => {
+    const n = quer ? 0 : 1, de = at.current, pa = n ? B.current : A.current, k = ++vez.current; setQuer(n); if (!pa) return
+    if (pa === de) { (n ? A : B).current?.pause(); return } // desistiu antes de a troca terminar
+    // O outro lado leva um instante para ficar pronto: começa um pouco à frente e espera a hora certa, para o movimento não pular
+    const dif = () => { const D = de.duration || 1; return ((de.currentTime - pa.currentTime + 1.5 * D) % D) - D / 2 }
+    const mostra = () => { if (vez.current !== k) return; const x = de.paused ? 0 : dif(); if (x < -.05 && !pa.dataset.espera) { pa.dataset.espera = 1; pa.pause(); return setTimeout(() => pa.play().then(mostra, mostra), -x * 1000 / de.playbackRate) } if (!de.paused) atraso.current = Math.min(.8, Math.max(.05, atraso.current + x)); at.current = pa; setLado(n) }
+    const vai = () => {
+      if (vez.current !== k) return; const parado = de.paused; delete pa.dataset.espera; pa.currentTime = parado ? de.currentTime : (de.currentTime + atraso.current * de.playbackRate) % (de.duration || 1)
+      const pronto = () => { if (vez.current !== k) return; if (parado) return mostra(); pa.play().then(() => pa.requestVideoFrameCallback ? pa.requestVideoFrameCallback(mostra) : setTimeout(mostra, 60), mostra) }
+      if (pa.seeking) pa.addEventListener('seeked', pronto, { once: true }); else pronto()
+    }
+    if (pa.readyState >= 1) vai(); else pa.addEventListener('loadedmetadata', vai, { once: true })
+  }
+  const video = (r, src, k, o) => <video ref={r} src={src || undefined} loop muted playsInline preload="auto" onPlaying={e => { e.target.playbackRate = len ? .5 : 1; if (e.target === at.current) { setOn(true); setViu(true) } }} onPause={e => e.target === at.current && setOn(false)} {...o} className={cx('absolute inset-0 size-full object-contain', (!viu || lado !== k) && 'pointer-events-none opacity-0')} />
   return <div className={simples ? 'bg-card' : undefined}><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0)}>
-    <video ref={ref} src={src || undefined} loop muted playsInline preload="auto" aria-label={'Vídeo do exercício ' + nome + '. Toque para pausar'} onClick={alterna} onPlaying={e => { e.target.playbackRate = len ? .5 : 1; setOn(true); setViu(true) }} onPause={() => setOn(false)} onError={() => ang && setAng('')} className={cx('absolute inset-0 size-full object-contain', !viu && 'opacity-0')} />
+    {video(A, sA, 0, { 'aria-label': 'Vídeo do exercício ' + nome + '. Toque para pausar', onClick: alterna })}
+    {!simples && viu && video(B, sB, 1, { 'aria-label': 'Vídeo do exercício ' + nome + ', outro lado. Toque para pausar', onClick: alterna, onError: () => { vez.current++; setQuer(0); setSemB(true) } })}
     {viu && !on && <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-full bg-black/60"><Play size={28} fill="currentColor" /></span></span>}</div>
-    {!simples && <div className={cx('flex min-h-14 items-center gap-2', solto ? 'px-4 lg:px-0' : 'pt-2')}><Frase v={ref} slug={slug} /><button aria-pressed={!!ang} aria-label="Outro ângulo" onClick={() => setAng(ang ? '' : '-2')} className={cx('grid size-11 place-items-center rounded-full', ang ? 'bg-white text-black' : 'bg-card2')}><Rotate3d size={20} /></button><button aria-pressed={len} onClick={() => setLen(!len)} className={cx('min-h-11 rounded-full px-3.5 text-sm font-semibold', len ? 'bg-white text-black' : 'bg-card2')}>Devagar</button></div>}</div>
+    {!simples && <div className={cx('flex min-h-14 items-center gap-2', solto ? 'px-4 lg:px-0' : 'pt-2')}><Frase v={at} slug={slug} />{!semB && <button aria-pressed={!!quer} aria-label="Outro ângulo" disabled={!viu} onClick={troca} className={cx('grid size-11 place-items-center rounded-full', quer ? 'bg-white text-black' : 'bg-card2')}><Rotate3d size={20} /></button>}<button aria-pressed={len} onClick={() => setLen(!len)} className={cx('min-h-11 rounded-full px-3.5 text-sm font-semibold', len ? 'bg-white text-black' : 'bg-card2')}>Devagar</button></div>}</div>
 }
 // O que fazer agora, junto com o vídeo
 function Frase({ v, slug }) {
