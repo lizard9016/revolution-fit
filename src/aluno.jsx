@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check as Ok, ChevronLeft, ChevronRight, CloudOff, Flame, Medal, Plus, Timer, Trophy } from 'lucide-react'
 import { brl, comCopia, dBR, dec, DIA, DIAS, diaSem, dt, enviaFila, ESFORCO, EX, falha, fila, guardar, hoje, ir, maisDias, maisMeses, mes1, mesBR, minutos, num, ok, p2, pl, recordes, reduzir, sb, sem as sem2, semanasSeguidas, semRede, sessao, situacao, subir, useDados, useUrl, zapCom } from './lib'
-import { avisaDescanso, NATIVO, pedeAvisos, vibra } from './nativo'
+import { avisaDescanso, NATIVO, vibra } from './nativo'
 import { Abas, Acao, Barras, Botao, Campo, Card, Curva, cx, Dobra, Espera, Form, Item, Lista, Modal, Num, Nums, Progresso as Barra, Rodape, Tag, useApp, Vazio } from './ui'
 import { buscaVideos, Chat, ComoFazer, Demonstracao, Instalar, Mini } from './comum'
 
@@ -57,7 +57,7 @@ function Execucao({ f, T, V }) {
   const X = X0.map(x => s.troca?.[x.id] ? { ...x, exercicio_id: s.troca[x.id].id, exercicios: s.troca[x.id], carga: null, observacao: '' } : x) // aparelho ocupado: vale só para o treino de hoje
   const grava = n => { setS(n); guardar(K, n) }
   useEffect(() => { if (cron?.tocou) return; avisaDescanso(cron?.fim, (X.find(x => x.id === ab) || X.find(x => !s.feitos[x.id]))?.exercicios.nome) }, [cron?.fim]) // avisa com o celular bloqueado
-  useEffect(() => { pedeAvisos(); return () => { avisaDescanso(null) } }, [])
+  useEffect(() => () => { avisaDescanso(null) }, [])
   const ant = useMemo(() => { const m = {}; for (const t of T) for (const e of t.treino_exercicios) m[e.exercicio_id] ??= e; return m }, [T]), rec = useMemo(() => recordes(T), [T])
   const lin = x => s.series[x.id] || linhas0(x, ant[x.exercicio_id]), feitos = X.filter(x => s.feitos[x.id]), i = X.findIndex(x => x.id === ab), a = X[i], com = s.iniciado_em || new Date().toISOString()
   // Vídeos da ficha ficam guardados para tocar sem internet

@@ -7,6 +7,7 @@ import { Share } from '@capacitor/share'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { SplashScreen } from '@capacitor/splash-screen'
 export const NATIVO = Capacitor.isNativePlatform()
+const ROTEIRO = !!import.meta.env.VITE_ROTEIRO // fotos automáticas: não abre o pedido de notificação
 const quieto = p => p.catch(() => {})
 export const vibra = forte => { if (!NATIVO) return navigator.vibrate?.(forte ? [200, 100, 200] : 30); quieto(forte ? Haptics.notification({ type: NotificationType.Success }) : Haptics.impact({ style: ImpactStyle.Light })) }
 export const abriu = () => NATIVO && quieto(SplashScreen.hide())
@@ -17,7 +18,7 @@ export async function avisaDescanso(fim, exercicio) {
   if (!NATIVO) return
   try {
     await LocalNotifications.cancel({ notifications: [{ id: DESCANSO }] })
-    if (!fim || fim < Date.now() + 1500 || (await LocalNotifications.checkPermissions()).display !== 'granted') return
+    if (!fim || fim < Date.now() + 1500 || ROTEIRO || (await LocalNotifications.requestPermissions()).display !== 'granted') return
     await LocalNotifications.schedule({ notifications: [{ id: DESCANSO, title: 'Descanso acabou', body: exercicio || 'Hora da próxima série', schedule: { at: new Date(fim), allowWhileIdle: true } }] })
   } catch { /* sem aviso */ }
 }
@@ -30,7 +31,6 @@ export async function lembretes(dias, hora) {
   if (dias.length) await LocalNotifications.schedule({ notifications: dias.map(d => ({ id: 100 + d, title: 'Hoje é dia de treino', body: 'Sua ficha está pronta no aplicativo.', schedule: { on: { weekday: (d + 1) % 7 + 1, hour, minute }, allowWhileIdle: true } })) })
   return true
 }
-export const pedeAvisos = () => NATIVO ? quieto(LocalNotifications.requestPermissions()) : null
 
 // Planilhas: no aplicativo abre a folha de compartilhar do celular
 export async function guardaArquivo(nome, texto) {
