@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       conteudo: { description: 'O que vai dentro do aplicativo', type: choice, options: [teste, real], default: teste }
-permissions: { contents: read }
+permissions: { contents: write }
 concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
   ios:
@@ -18,7 +18,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: bash compilar-app.sh "${{ inputs.conteudo || 'teste' }}" && npx cap sync ios
+      - name: Preparar a versão das fotos
+        env: { VITE_ROTEIRO: '1' }
+        run: bash compilar-app.sh teste && npx cap sync ios
       - name: Montar para o simulador
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -40; test ${PIPESTATUS[0]} -eq 0
       - name: Abrir no iPhone simulado e fotografar
@@ -27,9 +29,12 @@ jobs:
           xcrun simctl boot "$ID" || true; xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" dd/Build/Products/Debug-iphonesimulator/App.app
           mkdir -p fotos; xcrun simctl launch "$ID" br.com.revolutionfit.app
-          for i in 1 2 3; do sleep 12; xcrun simctl io "$ID" screenshot "fotos/$i.png"; done
-      - uses: actions/upload-artifact@v4
-        with: { name: telas-iphone, path: fotos }
+          for i in $(seq 1 13); do sleep 9; xcrun simctl io "$ID" screenshot "fotos/$i.png"; done
+      - name: Guardar as fotos no ramo telas-iphone
+        run: |
+          cd fotos; for f in *.png; do sips -Z 1300 "$f" >/dev/null; done
+          git init -q -b telas-iphone; git config user.name "Montagem"; git config user.email "actions@github.com"; git add .; git commit -qm "Telas do iPhone simulado"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" telas-iphone
       - name: Assinar e mandar para o TestFlight
         if: env.TEM_CONTA == 'true' && github.event_name == 'workflow_dispatch'
         env:
@@ -38,6 +43,7 @@ jobs:
           ISS: ${{ secrets.ASC_ISSUER_ID }}
           TIME: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          bash compilar-app.sh "${{ inputs.conteudo }}" && npx cap sync ios
           printf '%s' "$P8" > "$RUNNER_TEMP/k.p8"
           A=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/k.p8" -authenticationKeyID "$KEY" -authenticationKeyIssuerID "$ISS")
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TIME" CODE_SIGN_IDENTITY="Apple Development" CURRENT_PROJECT_VERSION=${{ github.run_number }} "${A[@]}" archive | tail -30; test ${PIPESTATUS[0]} -eq 0

@@ -43,7 +43,7 @@ A Apple só deixa instalar aplicativo de quem tem a conta **Apple Developer Prog
 3. No GitHub, em **Settings > Secrets and variables > Actions**, crie quatro segredos: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (o conteúdo do arquivo) e `APPLE_TEAM_ID`. Nunca cole esses dados em outro lugar.
 4. Em **Actions > Aplicativo iPhone > Run workflow**, escolha **real**. O aplicativo vai para o TestFlight e, de lá, para a revisão da loja.
 
-A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda fotos das telas em **telas-iphone**.
+A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda fotos das telas no ramo **telas-iphone** do projeto.
 
 ## Bom saber
 

@@ -11,3 +11,4 @@ if (!NATIVO && 'serviceWorker' in navigator && isSecureContext) (import.meta.env
 if (!NATIVO && navigator.serviceWorker && !navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => performance.getEntriesByType('resource').forEach(e => e.name.startsWith(location.origin) && /\/assets\//.test(e.name) && fetch(e.name).catch(() => {})), { once: true })
 createRoot(document.getElementById('root')).render(<App />)
 if (NATIVO) { document.documentElement.classList.add('nativo'); requestAnimationFrame(() => setTimeout(abriu, 60)) }
+if (import.meta.env.VITE_ROTEIRO) import('./demo/roteiro')
