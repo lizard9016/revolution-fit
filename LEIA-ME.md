@@ -1,0 +1,67 @@
+# Revolution Fit
+
+- **Aplicativo** (iPhone e Android): aluno e personal.
+- **Site**: só o dono, para acompanhar dinheiro, alunos e relatórios.
+- **Banco de dados**: Supabase, projeto "Revolution Fit", em São Paulo. Já está instalado.
+
+## 1. Repositório no GitHub
+
+O GitHub monta o aplicativo e hospeda o site, sem custo, porque o projeto é público. O código fica visível. Os dados dos alunos não: ficam no Supabase, atrás de login.
+
+1. Crie o repositório público `revolution-fit` e envie o projeto para o ramo `main`.
+2. Em **Settings > Pages**, escolha **GitHub Actions** em Source.
+3. Em **Actions** aparecem três montagens: site do dono, aplicativo Android de teste e aplicativo iPhone.
+
+O site fica em `https://SEU-USUARIO.github.io/revolution-fit/`. Se o endereço for outro, troque `site` em `public/config.js`.
+
+## 2. E-mails (obrigatório antes de chamar os alunos)
+
+O envio que vem no Supabase só funciona para os membros do próprio projeto.
+
+1. Em um Gmail da academia, ative a verificação em duas etapas e crie uma **senha de app** em https://myaccount.google.com/apppasswords
+2. No Supabase, em **Authentication > Emails > SMTP Settings**, ative o SMTP próprio: servidor `smtp.gmail.com`, porta `465`, usuário e remetente o Gmail da academia, senha a senha de app.
+3. Em **Authentication > Sign In / Providers > Email**, deixe **Confirm email** LIGADO e o tamanho mínimo da senha em 8. O aplicativo reconhece cada pessoa pelo e-mail confirmado.
+4. Em **Authentication > URL Configuration**, coloque o endereço do site em **Site URL** e em **Redirect URLs**.
+
+## 3. Primeiro acesso
+
+1. Abra o site, toque em **Criar conta**, confirme pelo e-mail, toque em **Sou dono de academia** e crie a Revolution Fit. Faça isso logo: só a primeira academia pode ser criada.
+2. Em **Usuários**, cadastre os personais e os alunos.
+3. Aluno e personal baixam o aplicativo, tocam em **Criar conta** e usam o e-mail cadastrado.
+
+## 4. Android
+
+- **Teste:** na página do projeto no GitHub, em **Releases**, baixe `RevolutionFit-teste.apk` no celular e toque para instalar. Tem pessoas inventadas.
+- **Loja:** exige conta no Google Play Console. Conta pessoal nova precisa de um teste com 12 pessoas por 14 dias antes de publicar.
+
+## 5. iPhone
+
+A Apple só deixa instalar aplicativo de quem tem a conta **Apple Developer Program**, paga por ano. Com ela:
+
+1. Em https://appstoreconnect.apple.com, crie o aplicativo com o identificador `br.com.revolutionfit.app`.
+2. Em **Users and Access > Integrations**, crie uma chave da App Store Connect API com acesso **Admin** e baixe o arquivo `.p8`.
+3. No GitHub, em **Settings > Secrets and variables > Actions**, crie quatro segredos: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (o conteúdo do arquivo) e `APPLE_TEAM_ID`. Nunca cole esses dados em outro lugar.
+4. Em **Actions > Aplicativo iPhone > Run workflow**, escolha **real**. O aplicativo vai para o TestFlight e, de lá, para a revisão da loja.
+
+A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda fotos das telas em **telas-iphone**.
+
+## Bom saber
+
+- **Links das lojas:** quando existirem, cole em `lojas` em `public/config.js`. Eles entram no convite e no site.
+- **Trocar a foto do aplicativo:** com uma foto quadrada, rode `python3 videos3d/icone.py foto.png` e gere de novo as imagens em `assets` com `npx capacitor-assets generate`. Confira depois os arquivos `ic_launcher.xml`.
+- **Outras academias:** para liberar, rode no SQL Editor `update app.config set novas_academias = true;`
+- **Plano grátis do Supabase:** o projeto pausa se ficar uma semana quase sem uso, há 1 GB para arquivos e não há backup automático. Confira em https://supabase.com/pricing
+- **Dados pessoais (LGPD):** o aplicativo guarda telefone, endereço, medidas, fotos e respostas de saúde. Avise os alunos.
+- **Fotos de evolução:** a tela só mostra ao aluno e, se ele autorizar, ao personal. Quem administra o projeto no Supabase tem acesso técnico aos arquivos.
+- **Avisos com o aplicativo fechado:** funcionam para o fim do descanso e o lembrete de treino. O Android pode atrasar um pouco. Mensagem do personal e avisos da academia aparecem ao abrir o aplicativo.
+
+## Para quem for programar
+
+React, Vite, Tailwind, Supabase e Capacitor. Node 24 ou mais novo para o Capacitor.
+
+- `npm install`, `npm run dev`
+- `bash compilar.sh` faz o site; `bash compilar-app.sh teste` ou `real`, seguido de `npx cap sync`, faz o conteúdo do aplicativo
+- Banco: `supabase/esquema.sql` e a biblioteca em `supabase/exercicios.mjs`, juntados em `instalar.sql`
+- Vídeos: `videos3d/gerar.sh`
+- Testes em `testes`: usam Postgres e PostgREST locais e APAGAM o banco local chamado `rf`
+- `android/app/teste.keystore` assina só a versão de teste. A chave da loja nunca entra no projeto

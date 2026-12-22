@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Revolution Fit</string>
+    <string name="title_activity_main">Revolution Fit</string>
+    <string name="package_name">br.com.revolutionfit.app</string>
+    <string name="custom_url_scheme">br.com.revolutionfit.app</string>
+</resources>

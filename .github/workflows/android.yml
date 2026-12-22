@@ -1,0 +1,27 @@
+# Monta o aplicativo de teste para Android e deixa pronto para baixar na página de versões do projeto
+name: Aplicativo Android (teste)
+on:
+  push: { branches: [main], paths-ignore: ['**.md'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: android, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env: { VERSAO: '${{ github.run_number }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: bash compilar-app.sh teste && npx cap sync android
+      - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk RevolutionFit-teste.apk
+      - name: Publicar
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view teste >/dev/null 2>&1 || gh release create teste --prerelease --title "Versão de teste" --notes "Aplicativo de teste, com pessoas e valores inventados. No Android, baixe o arquivo RevolutionFit-teste.apk e toque nele para instalar."
+          gh release upload teste RevolutionFit-teste.apk --clobber

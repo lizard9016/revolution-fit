@@ -1,0 +1,11 @@
+node_modules/
+site/
+site-teste/
+app-web/
+.DS_Store
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+android/app/src/main/assets/
+dd/
+fotos/

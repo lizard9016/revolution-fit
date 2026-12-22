@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@theme {
+  --color-fundo:#0b0b0b; --color-card:#191919; --color-card2:#262626; --color-linha:#3a3a3a; --color-sub:#b9b9b9; --color-lar:#ff6a00;
+  --font-sans:"Barlow",system-ui,sans-serif; --font-tit:"Barlow Condensed","Arial Narrow",sans-serif;
+}
+@layer base {
+  :root{color-scheme:dark}
+  html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+  body{@apply bg-fundo text-white font-sans text-base; overflow-x:clip; overscroll-behavior-y:none; -webkit-tap-highlight-color:transparent}
+  button,a,summary,label{touch-action:manipulation}
+  button,nav,header{-webkit-user-select:none;user-select:none}
+  h1,h2,h3{@apply font-tit leading-tight font-extrabold; overflow-wrap:anywhere}
+  h1{@apply text-4xl} h2{@apply text-2xl} h3{@apply text-xl font-semibold}
+  .grid>*,.flex>*{min-width:0}
+  svg{flex-shrink:0}
+  button{cursor:pointer} button:disabled{opacity:.5;cursor:default}
+  :focus-visible{outline:3px solid #fff;outline-offset:2px}
+  input:not([type=checkbox]):not([type=file]),select,textarea{@apply w-full min-h-12 rounded-xl border border-linha bg-fundo px-3 py-2 text-base text-white}
+  input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;min-width:0}
+  input::-webkit-date-and-time-value{text-align:left}
+  input[type=checkbox]{@apply size-6 shrink-0; accent-color:var(--color-lar)}
+}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}}
+.entra{animation:entra .22s ease-out}
+@keyframes sobe{from{transform:translateY(60px);opacity:.4}}
+.sobe{animation:sobe .24s cubic-bezier(.2,.8,.2,1)}
+.sem-barra{scrollbar-width:none}.sem-barra::-webkit-scrollbar{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.lados{-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}

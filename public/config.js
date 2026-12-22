@@ -1,0 +1,9 @@
+// Dados públicos do projeto Supabase (Project Settings > API Keys / Data API).
+// Só a chave pública (publishable ou anon) pode ficar aqui. NUNCA cole a chave secreta (secret ou service_role).
+window.RF_CONFIG = {
+  url: 'https://gktvcsasfvefcyuqeaym.supabase.co',
+  chave: 'sb_publishable_Qu2rTV5JZnEu1Po2ARbuIQ_K8fxfDPr',
+  site: 'https://lizard9016.github.io/revolution-fit/', // endereço do site do dono; os links dos e-mails abrem nele
+  soDono: true, // o site atende só o dono; aluno e personal usam o aplicativo
+  lojas: { iphone: '', android: '' }, // links das lojas, quando existirem
+}

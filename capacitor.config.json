@@ -1,0 +1,11 @@
+{
+  "appId": "br.com.revolutionfit.app",
+  "appName": "Revolution Fit",
+  "webDir": "app-web",
+  "backgroundColor": "#0b0b0b",
+  "ios": { "contentInset": "never" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#0b0b0b", "showSpinner": false },
+    "LocalNotifications": { "iconColor": "#ff6a00" }
+  }
+}

@@ -1,0 +1,1 @@
+cd "$(dirname "$0")/.."; bash testes/banco.sh >/dev/null 2>&1; sleep 1; su postgres -c "psql -d rf -qc \"notify pgrst\""; pkill -USR1 -x postgrest; sleep 2; python3 testes/tela.py 2>&1 | grep -v '^    \|~~\|\^\^' | tail -30; tail -15 /tmp/srv.log
