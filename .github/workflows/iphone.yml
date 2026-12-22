@@ -10,7 +10,7 @@ permissions: { contents: write }
 concurrency: { group: iphone, cancel-in-progress: true }
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: macos-latest
     env:
       TEM_CONTA: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
