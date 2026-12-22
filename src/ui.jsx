@@ -79,7 +79,7 @@ export function Curva({ d, un, alt }) {
 export const Progresso = ({ v, t }) => <div className="h-2.5 overflow-hidden rounded-full bg-card2" role="progressbar" aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={t}><div className="h-full rounded-full bg-lar transition-[width] duration-300" style={{ width: Math.min(100, v * 100) + '%' }} /></div>
 // Vídeo do exercício (corpo 3D). O .webp guarda a posição inicial e a final lado a lado.
 const arq = (s, e) => `${EX}/${s}.${e}`, slugOk = s => /^[a-z_]+$/.test(s || '')
-const meio = (slug, t) => ({ backgroundImage: `url(${arq(slug, 'webp')})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#191919' })
+const meio = (slug, t) => ({ backgroundImage: `url(${arq(slug, 'webp')})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#0b0b0b' })
 // Na versão de teste o vídeo é baixado inteiro antes: alguns iPhones não tocam direto dessa hospedagem
 function useVideo(nome, liga) {
   const [src, setSrc] = useState(!DEMO && liga ? arq(nome, 'mp4') : null)
@@ -109,10 +109,10 @@ function Mov({ slug, nome, solto, simples }) {
     if (pa.readyState >= 1) vai(); else pa.addEventListener('loadedmetadata', vai, { once: true })
   }
   const video = (r, src, k, o) => <video ref={r} src={src || undefined} loop muted playsInline preload="auto" onPlaying={e => { e.target.playbackRate = len ? .5 : 1; if (e.target === at.current) { setOn(true); setViu(true) } }} onPause={e => e.target === at.current && setOn(false)} {...o} className={cx('absolute inset-0 size-full object-contain', (!viu || lado !== k) && 'pointer-events-none opacity-0')} />
-  return <div className={simples ? 'bg-card' : undefined}><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0)}>
+  return <div><div className="bg-[#0b0b0b]"><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0)}>
     {video(A, sA, 0, { 'aria-label': 'Vídeo do exercício ' + nome + '. Toque para pausar', onClick: alterna })}
     {!simples && viu && video(B, sB, 1, { 'aria-label': 'Vídeo do exercício ' + nome + ', outro lado. Toque para pausar', onClick: alterna, onError: () => { vez.current++; setQuer(0); setSemB(true) } })}
-    {viu && !on && <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-full bg-black/60"><Play size={28} fill="currentColor" /></span></span>}</div>
+    {viu && !on && <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-full bg-black/60"><Play size={28} fill="currentColor" /></span></span>}</div></div>
     {!simples && <div className={cx('flex min-h-14 items-center gap-2', solto ? 'px-4 lg:px-0' : 'pt-2')}><Frase v={at} slug={slug} />{!semB && <button aria-pressed={!!quer} aria-label="Outro ângulo" disabled={!viu} onClick={troca} className={cx('grid size-11 place-items-center rounded-full', quer ? 'bg-white text-black' : 'bg-card2')}><Rotate3d size={20} /></button>}<button aria-pressed={len} onClick={() => setLen(!len)} className={cx('min-h-11 rounded-full px-3.5 text-sm font-semibold', len ? 'bg-white text-black' : 'bg-card2')}>Devagar</button></div>}</div>
 }
 // O que fazer agora, junto com o vídeo

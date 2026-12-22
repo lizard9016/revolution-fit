@@ -1,7 +1,11 @@
-# Gera public/exercicios/: nome.mp4 (vídeo), nome-2.mp4 (outro ângulo) e nome.webp (início e final lado a lado).
-# Precisa de gcc, node, ffmpeg e python3 com Pillow, numpy e cairocffi. Leva cerca de uma hora em 2 núcleos.
-cd "$(dirname "$0")/.."; mkdir -p public/exercicios; R="gcc -O3 -march=native -ffast-math -o /tmp/render videos3d/render.c -lm"
-$R
-node videos3d/cena.mjs video; ANGULO=2 node videos3d/cena.mjs video
-ls /tmp/v3 | grep -v json | xargs -P2 -I{} python3 videos3d/montar.py {} ${T1:-768} /tmp/v3
-ls /tmp/v3b | grep -v json | xargs -P2 -I{} python3 videos3d/montar.py {} ${T2:-544} /tmp/v3b -2
+# Gera public/exercicios/: nome.mp4 (vídeo), nome-2.mp4 (outro ângulo), nome.webp (início e final) e nome-m.webp (miniatura); e public/corpo/: o mapa do corpo com cada músculo em uma camada.
+# Precisa de gcc, node, ffmpeg e python3 com Pillow, numpy, scipy e cairocffi, e da pasta data do MakeHuman (domínio livre, CC0):
+#   git clone --depth 1 https://github.com/makehumancommunity/makehuman.git ; MH=.../makehuman/makehuman/data bash videos3d/gerar.sh
+# Leva cerca de 40 minutos em 2 núcleos.
+cd "$(dirname "$0")/.."; export PYTHONPATH=videos3d OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 CRF=${CRF:-26}; mkdir -p public/exercicios /tmp/v4
+gcc -O3 -march=native -ffast-math -shared -fPIC -o /tmp/luz.so videos3d/luz.c -lm; [ -n "$MH" ] && python3 videos3d/molde.py "$MH"
+node videos3d/cena.mjs video; ANGULO=2 node videos3d/cena.mjs video; node videos3d/cena.mjs mini; L=$(ls /tmp/v3 | grep -v json)
+echo $L | xargs -n9 -P2 python3 videos3d/miniaturas.py mini; TS=.13 node videos3d/cena.mjs prova; mkdir -p /tmp/mapa; cp /tmp/p3/elevacao_lateral /tmp/mapa/; python3 videos3d/miniaturas.py mapa
+echo "$L" | xargs -P2 -I{} python3 videos3d/montar.py {} ${T1:-896} /tmp/v3
+echo "$L" | xargs -P2 -I{} python3 videos3d/montar.py {} ${T2:-704} /tmp/v3b -2
+echo fim

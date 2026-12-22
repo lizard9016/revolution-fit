@@ -1,4 +1,4 @@
-# Desenha as poses, põe a seta do movimento e grava o vídeo. uso: montar.py <exercício> <tamanho> <pasta> [-2]
+# Desenha as poses com o corpo humano (mova.py), põe a seta do movimento e grava o vídeo. uso: montar.py <exercício> <tamanho> <pasta> [-2]
 import sys, json, math, subprocess, os, numpy as np, cairocffi as C
 from PIL import Image, ImageFilter
 def seta(c, T, P, k, volta, alfa):
@@ -43,11 +43,11 @@ def com_seta(buf, T, S, k, volta, alfa):
     s.flush(); return a[..., 2::-1].tobytes()
 if __name__ == '__main__':
     s, T, pasta = sys.argv[1], int(sys.argv[2]), sys.argv[3]; suf = sys.argv[4] if len(sys.argv) > 4 else ''; n = T * T * 3; I = json.load(open(f'{pasta}/{s}.json'))
-    F = []; r = subprocess.Popen(['/tmp/render', str(T), str(T), f'{pasta}/{s}', f'/tmp/masc-{s}{suf}'], stdout=subprocess.PIPE)
-    while len(b := r.stdout.read(n)) == n: F.append(b)
+    import mova; co = mova.Corpo(); Q = mova.ler(f'{pasta}/{s}'); mova.prepara(co, Q, s); F = []; Ms = []
+    for x in Q: a, b = mova.desenha(co, x, s, T); F.append(a.tobytes()); Ms.append(b)
     O = I['ordem']; q = [I['poses'][i] for i in O]; N = len(O); saida = f'public/exercicios/{s}{suf}.mp4'
-    f = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{T}x{T}', '-r', '25', '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', saida], stdin=subprocess.PIPE)
-    m = np.fromfile(f'/tmp/masc-{s}{suf}', np.uint8).reshape(-1, T, T); os.remove(f'/tmp/masc-{s}{suf}'); I['setas'] = livre(I['setas'], m[[0, len(m) // 4, len(m) // 2, 3 * len(m) // 4, -1]])
+    f = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{T}x{T}', '-r', '25', '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', os.environ.get('CRF', '23'), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', saida], stdin=subprocess.PIPE)
+    m = np.stack(Ms); I['setas'] = livre(I['setas'], m[[0, len(m) // 4, len(m) // 2, 3 * len(m) // 4, -1]])
     alfa = 0
     volta = False
     for i in range(N):
