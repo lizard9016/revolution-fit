@@ -27,7 +27,7 @@ function semear() {
 }
 let D, eu = null, ouvinte = () => {}; const arqs = new Map()
 try { D = JSON.parse(localStorage.getItem(K)) } catch { /* sem armazenamento */ } D ||= semear()
-D.modelos ||= []
+D.modelos ||= []; D.pedidos ||= []
 const guarda = () => { try { localStorage.setItem(K, JSON.stringify(D)) } catch { /* cheio ou sem armazenamento */ } }
 const E = m => ({ message: m, code: 'P0001' }), nega = m => { throw E(m) }, aluno = id => D.alunos.find(a => a.id === id), P = id => D.perfis.find(p => p.id === id), cuida = id => eu.papel === 'dono' || (eu.papel === 'personal' && aluno(id)?.personal_id === eu.id), ve = id => id === eu.id || cuida(id), meu = () => aluno(eu.id)?.personal_id
 const REGRA = { perfis: r => eu.papel === 'dono' || r.id === eu.id || r.id === meu() || (r.papel === 'aluno' && cuida(r.id)), alunos: r => ve(r.id), notificacoes: r => r.perfil_id === eu.id, mensagens: r => r.aluno_id === eu.id || r.personal_id === eu.id, avisos: r => !r.personal_id || eu.papel === 'dono' || r.personal_id === eu.id || r.personal_id === meu(), evolucao: r => ve(r.aluno_id) && (!r.foto_path || r.aluno_id === eu.id || (eu.papel === 'personal' && aluno(r.aluno_id).autoriza_fotos)), avaliacoes: r => cuida(r.aluno_id) || (r.aluno_id === eu.id && r.visivel), pagamentos: r => eu.papel === 'dono' || r.aluno_id === eu.id }

@@ -182,6 +182,16 @@ create table if not exists notificacoes (
   lida boolean not null default false, criado_em timestamptz not null default now()
 );
 create index if not exists notif_perfil on notificacoes (perfil_id, criado_em desc);
+-- Pedidos de entrada: quem cria conta sem estar cadastrado espera aqui até o dono aceitar
+create table if not exists pedidos (
+  id uuid primary key default gen_random_uuid(),
+  academia_id uuid not null references academias on delete cascade,
+  user_id uuid not null unique references auth.users on delete cascade,
+  nome text not null check (length(trim(nome)) between 2 and 120), email text not null,
+  telefone text not null check (length(telefone) between 8 and 30),
+  recusado boolean not null default false, criado_em timestamptz not null default now()
+);
+create index if not exists pedidos_academia on pedidos (academia_id);
 create table if not exists pagamentos (
   id uuid primary key default gen_random_uuid(),
   academia_id uuid not null references academias on delete cascade,
@@ -213,6 +223,8 @@ create or replace function app.academia() returns uuid language sql stable secur
 $$ select academia_id from perfis where user_id = auth.uid() and ativo $$;
 create or replace function app.papel() returns text language sql stable security definer set search_path = public as
 $$ select papel from perfis where user_id = auth.uid() and ativo $$;
+create or replace function app.esperando() returns boolean language sql stable security definer set search_path = public as
+$$ select exists (select 1 from pedidos where user_id = auth.uid() and not recusado) $$;
 -- Dono da mesma academia ou o personal responsável.
 create or replace function app.cuida(a uuid) returns boolean language sql stable security definer set search_path = public as
 $$ select exists (select 1 from alunos x join perfis p on p.id = x.id
@@ -235,7 +247,7 @@ $$ select a = app.id() or exists (select 1 from alunos where id = a and autoriza
 do $$ declare t text; r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' and policyname like 'rf_%' loop
     execute format('drop policy %I on %I', r.policyname, r.tablename); end loop;
-  foreach t in array array['academias','perfis','personais','alunos','observacoes','acompanhamentos','exercicios','videos','fichas','ficha_exercicios','modelos',
+  foreach t in array array['academias','perfis','personais','alunos','observacoes','acompanhamentos','exercicios','videos','fichas','ficha_exercicios','modelos','pedidos',
     'treinos','treino_exercicios','saude','evolucao','avaliacoes','metas','mensagens','avisos','notificacoes','pagamentos','despesas'] loop
     execute format('alter table %I enable row level security', t);
     execute format('revoke all on %I from anon, authenticated', t);
@@ -261,7 +273,10 @@ create policy rf_tudo on observacoes for all to authenticated using (aluno_id in
 create policy rf_ver on acompanhamentos for select to authenticated using (aluno_id in (select app.vejo()));
 create policy rf_tudo on acompanhamentos for all to authenticated using (aluno_id in (select app.meus()));
 
-create policy rf_ver on exercicios for select to authenticated using ((select app.id()) is not null and (academia_id is null or academia_id = (select app.academia())));
+create policy rf_ver on exercicios for select to authenticated using (((select app.id()) is not null and (academia_id is null or academia_id = (select app.academia())))
+  or (academia_id is null and (select app.esperando()))); -- quem espera a resposta já vê os vídeos
+revoke insert, update, delete on pedidos from authenticated; -- só pelas funções enviar_pedido e responder_pedido
+create policy rf_ver on pedidos for select to authenticated using (user_id = (select auth.uid()) or (academia_id = (select app.academia()) and (select app.papel()) = 'dono'));
 create policy rf_criar on exercicios for insert to authenticated with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
 create policy rf_mudar on exercicios for update to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
 create policy rf_ver on videos for select to authenticated using (academia_id = (select app.academia()));
@@ -448,6 +463,39 @@ begin
   return n;
 end $$;
 
+-- Pedido de entrada: a pessoa manda nome e telefone, o dono aceita ou recusa
+create or replace function enviar_pedido(p_nome text, p_telefone text) returns void language plpgsql security definer set search_path = public as $$
+declare e text; a uuid; j pedidos;
+begin
+  select lower(email) into e from auth.users where id = auth.uid() and email_confirmed_at is not null;
+  if e is null then raise exception 'Confirme seu e-mail primeiro.'; end if;
+  if exists (select 1 from perfis where user_id = auth.uid() or email = e) then raise exception 'Este e-mail já tem cadastro. Fale com a academia.'; end if;
+  if length(trim(coalesce(p_nome,''))) not between 2 and 120 then raise exception 'Escreva seu nome completo.'; end if;
+  if length(regexp_replace(coalesce(p_telefone,''), '\D', '', 'g')) not between 10 and 15 or length(trim(p_telefone)) > 30 then raise exception 'Escreva o telefone com DDD.'; end if;
+  if (select count(*) from academias) <> 1 then raise exception 'Peça para a sua academia cadastrar este e-mail.'; end if;
+  select id into a from academias;
+  select * into j from pedidos where user_id = auth.uid();
+  if j.recusado then raise exception 'A academia não aceitou este pedido. Fale com a recepção.'; end if;
+  if j.id is not null then update pedidos set nome = trim(p_nome), telefone = trim(p_telefone) where id = j.id; return; end if;
+  insert into pedidos (academia_id, user_id, nome, email, telefone) values (a, auth.uid(), trim(p_nome), e, trim(p_telefone));
+  insert into notificacoes (perfil_id, tipo, titulo, texto) select id, 'pedido', 'Pedido de entrada', trim(p_nome) || ', ' || trim(p_telefone) from perfis where academia_id = a and papel = 'dono' and ativo;
+end $$;
+create or replace function responder_pedido(p_id uuid, p_aceita boolean, p jsonb default '{}') returns uuid language plpgsql security definer set search_path = public as $$
+declare j pedidos; n uuid;
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono responde aos pedidos.'; end if;
+  select * into j from pedidos where id = p_id and academia_id = app.academia() for update;
+  if j.id is null then raise exception 'Este pedido já foi respondido.'; end if;
+  if not coalesce(p_aceita, false) then update pedidos set recusado = true where id = j.id; return null; end if;
+  n := cadastrar(coalesce(p, '{}') || jsonb_build_object('papel', 'aluno', 'nome', j.nome, 'email', j.email, 'telefone', j.telefone));
+  update perfis set user_id = j.user_id where id = n;
+  return n;
+end $$;
+-- Cadastrou a pessoa por qualquer caminho: o pedido dela sai da fila
+create or replace function app.limpa_pedido() returns trigger language plpgsql security definer set search_path = public as $$
+begin delete from pedidos where email = new.email; return new; end $$;
+create or replace trigger limpa_pedido after insert on perfis for each row execute function app.limpa_pedido();
+
 -- Exclusão definitiva: só conta desativada e depois do prazo de retenção da academia.
 create or replace function excluir_usuario(p_id uuid) returns void language plpgsql security definer set search_path = public set timezone = 'America/Sao_Paulo' as $$
 declare p perfis; d int; quando date;
@@ -546,7 +594,8 @@ create or replace function app.lembretes() returns void language sql security de
   select p.id, 'lembrete', 'Hoje é dia de treino', min(f.nome), 'treino' from fichas f join perfis p on p.id = f.aluno_id
   where f.ativa and p.ativo and (extract(isodow from (now() at time zone 'America/Sao_Paulo'))::int - 1) = any (f.dias)
     and not exists (select 1 from notificacoes n where n.perfil_id = p.id and n.tipo = 'lembrete' and n.criado_em > now() - interval '12 hours')
-  group by p.id $$;
+  group by p.id;
+  delete from pedidos where recusado and criado_em < now() - interval '30 days' $$;
 do $$ begin
   create extension if not exists pg_cron;
   perform cron.schedule('rf_lembretes', '0 9 * * *', 'select app.lembretes()'); -- 9h UTC = 6h de Brasília
@@ -554,12 +603,12 @@ exception when others then raise notice 'Lembrete diário não agendado: %', sql
 
 revoke all on all functions in schema app from public, anon;
 grant usage on schema app to authenticated;
-grant execute on function app.eu(), app.id(), app.academia(), app.papel(), app.cuida(uuid), app.ve(uuid), app.meus(), app.vejo(), app.meu_personal(), app.pode(text), app.fotos_liberadas(uuid) to authenticated;
-revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) from public, anon;
-grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) to authenticated;
+grant execute on function app.eu(), app.id(), app.academia(), app.papel(), app.cuida(uuid), app.ve(uuid), app.meus(), app.vejo(), app.meu_personal(), app.esperando(), app.pode(text), app.fotos_liberadas(uuid) to authenticated;
+revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) from public, anon;
+grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) to authenticated;
 
 do $$ declare t text; begin
-  foreach t in array array['notificacoes','mensagens'] loop
+  foreach t in array array['notificacoes','mensagens','pedidos'] loop
     begin execute format('alter publication supabase_realtime add table %I', t); exception when duplicate_object or undefined_object then null; end;
   end loop; end $$;
 

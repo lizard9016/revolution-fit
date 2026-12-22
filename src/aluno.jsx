@@ -118,7 +118,7 @@ function Exec({ trocar, x, n, tot, vai, fechar, video, ant, rec, L, muda, marca,
           {(rec || x.carga != null) && <p className="mt-4 text-sm text-sub">{[rec && `Seu recorde: ${dec(rec.c)} kg`, x.carga != null && `Sugerida pelo personal: ${dec(x.carga)} kg`].filter(Boolean).join('. ')}</p>}</Dobra></div></div></div></Modal>
 }
 let audio
-const som = (toca) => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); if (!toca) return; for (const [i, f] of [660, 880, 1100].entries()) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .22; o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .2) } } catch { /* sem som */ } }
+export const som = (toca) => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); if (!toca) return; for (const [i, f] of [660, 880, 1100].entries()) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .22; o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .2) } } catch { /* sem som */ } }
 function Relogio({ cron, setCron }) {
   const [, f] = useState(0), tocou = useRef(false), r = Math.max(0, Math.ceil((cron.fim - Date.now()) / 1000))
   useEffect(() => { const i = setInterval(() => f(x => x + 1), 250); return () => clearInterval(i) }, [])

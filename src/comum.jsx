@@ -65,11 +65,14 @@ export function Avisos() {
     <Espera q={q}>{d => d.length ? d.map(a => <Card key={a.id}><div className="flex items-start justify-between gap-3"><h2>{a.titulo}</h2>{(eu.papel === 'dono' || a.autor_id === eu.id) && <Acao tipo="texto" confirma="Confirmar" faz={async () => { await ok(sb.from('avisos').delete().eq('id', a.id)); await q.recarregar() }}>Excluir</Acao>}</div><p className="mt-1 whitespace-pre-wrap wrap-anywhere">{a.texto}</p><p className="mt-2 text-sm text-sub">{dBR(a.criado_em)}, {a.personal_id ? 'do personal' : 'da academia'}</p></Card>) : <Vazio>Nenhum aviso publicado.</Vazio>}</Espera>
     {novo && <Modal titulo="Publicar aviso" fechar={() => setNovo(false)}><p className="mb-3 text-sub">{eu.papel === 'dono' ? 'Todos os alunos e personais recebem.' : 'Seus alunos recebem.'}</p><Form ini={{}} botao="Publicar" feito="Aviso publicado" salvar={async v => { if (!v.titulo?.trim()) throw falha('Escreva o título.'); await ok(sb.from('avisos').insert({ academia_id: eu.academia_id, autor_id: eu.id, personal_id: eu.papel === 'dono' ? null : eu.id, titulo: v.titulo.trim(), texto: (v.texto || '').trim() })); setNovo(false); await q.recarregar() }}>{c => <><Campo r="Título" className="col-span-2" {...c('titulo', { maxLength: 120 })} /><Campo r="Texto" area className="col-span-2" {...c('texto')} /></>}</Form></Modal>}</>
 }
-export function Notificacoes({ conta }) {
+export function Alertas() {
   const { toast } = useApp(), [per, setPer] = useState(window.Notification?.permission)
+  return !NATIVO && !DEMO && per === 'default' && <Card className="flex flex-wrap items-center justify-between gap-3"><span>Receber alertas enquanto o aplicativo estiver aberto neste aparelho?</span><Botao onClick={async () => { const p = await Notification.requestPermission(); setPer(p); toast(p === 'granted' ? 'Alertas ligados' : 'Alertas não autorizados') }}>Ligar alertas</Botao></Card>
+}
+export function Notificacoes({ conta }) {
   const q = useDados(async () => { const d = await ok(sb.from('notificacoes').select('*').order('criado_em', { ascending: false }).limit(80)); if (d.some(x => !x.lida)) { await sb.from('notificacoes').update({ lida: true }).eq('lida', false); conta() } return d })
   const abre = n => { const [k, id] = n.destino.split(':'); ir(k === 'mensagens' && id ? 'mensagens/' + id : k) }
-  return <><h1>Notificações</h1>{!NATIVO && per === 'default' && <Card className="flex flex-wrap items-center justify-between gap-3"><span>Receber alertas enquanto o aplicativo estiver aberto neste aparelho?</span><Botao onClick={async () => { const p = await Notification.requestPermission(); setPer(p); toast(p === 'granted' ? 'Alertas ligados' : 'Alertas não autorizados') }}>Ligar alertas</Botao></Card>}
+  return <><h1>Notificações</h1><Alertas />
     <Espera q={q}>{d => d.length ? <Card><Lista>{d.map(n => <Item key={n.id} t={n.titulo} s={[n.texto, dBR(n.criado_em) + ' às ' + hBR(n.criado_em)].filter(Boolean).join(', ')} onClick={() => abre(n)} dir={!n.lida && <span className="size-2.5 rounded-full bg-lar" aria-label="Nova" />} />)}</Lista></Card> : <Vazio>Nenhuma notificação por enquanto.</Vazio>}</Espera></>
 }
 

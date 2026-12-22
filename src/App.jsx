@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, ClipboardList, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
-import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, PRONTA, rotaAtual, SITE, SO_DONO } from './lib'
+import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, rotaAtual, SITE, SO_DONO } from './lib'
 import { botaoVoltar } from './nativo'
 import { Acao, Botao, Campo, Card, Ctx, cx, Foto, Form, Logo, Movimento, Privacidade } from './ui'
 import { CEL, Entrada, IOS, senhaOk } from './entrada'
@@ -8,6 +8,7 @@ import { googleVoltou } from './google'
 import * as Al from './aluno'
 import * as Pe from './personal'
 import * as Mo from './modelos'
+import { Pedidos, Pedir } from './pedidos'
 import * as Do from './dono'
 import * as Co from './comum'
 
@@ -20,12 +21,6 @@ function Escolha() {
 }
 const Centro = ({ children }) => <main className="mx-auto max-w-md p-5 pt-[max(48px,calc(env(safe-area-inset-top)+20px))]"><Logo t={48} /><div className="mt-8">{children}</div></main>
 const NovaSenha = ({ pronto }) => <Centro><h1 className="mb-4">Criar senha nova</h1><Form ini={{}} feito="Senha trocada" salvar={async v => { senhaOk(v); await ok(sb.auth.updateUser({ password: v.senha })); pronto() }}>{c => <Campo r="Senha nova" type="password" className="col-span-2" {...c('senha', { autoComplete: 'new-password' })} />}</Form></Centro>
-function SemCadastro({ email, recarregar }) {
-  const [dono, setDono] = useState(false)
-  return <Centro>{dono ? <><h1 className="mb-2">Cadastrar academia</h1><p className="mb-4 text-sub">Você será o dono, com acesso a tudo.</p><Form ini={{ a: 'Revolution Fit' }} botao="Criar academia" salvar={async v => { if (!v.a?.trim() || !v.n?.trim()) throw falha('Preencha os dois campos.'); await ok(sb.rpc('criar_academia', { p_academia: v.a, p_nome: v.n })); await recarregar() }}>{c => <><Campo r="Nome da academia" className="col-span-2" {...c('a')} /><Campo r="Seu nome" className="col-span-2" {...c('n')} /></>}</Form></> :
-    <><h1 className="mb-3">Seu e-mail ainda não está na academia</h1><p className="text-sub">Você entrou como {email}. Peça para a academia cadastrar este e-mail e toque em verificar.</p><div className="mt-5 flex flex-wrap gap-2"><Botao tipo="lar" onClick={recarregar}>Verificar de novo</Botao>{!PRONTA && <Botao onClick={() => setDono(true)}>Sou dono de academia</Botao>}</div></>}<Botao tipo="texto" className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
-}
-
 const MENU = {
   aluno: [['', 'Início', House, Al.Inicio], ['treino', 'Treino', Dumbbell, Al.Treino], ['progresso', 'Progresso', TrendingUp, Al.Progresso], ['mensagens', 'Mensagens', MessageCircle, Al.Conversa], ['calendario', 'Calendário', CalendarDays, Al.Calendario], ['exercicios', 'Vídeos', Library, Co.Biblioteca], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
   personal: [['', 'Início', House, Pe.Inicio], ['alunos', 'Alunos', Users, Pe.Alunos], ['exercicios', 'Exercícios', Library, Co.Biblioteca], ['mensagens', 'Mensagens', MessageCircle, Pe.Conversas], ['modelos', 'Treinos prontos', ClipboardList, Mo.Modelos], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
@@ -39,7 +34,7 @@ function Casca({ eu }) {
     if (visto.current != null && data[0] && data[0].criado_em > visto.current && window.Notification?.permission === 'granted') navigator.serviceWorker?.getRegistration().then(w => w?.showNotification(data[0].titulo, { body: data[0].texto, icon: './icone-192.png' }))
     visto.current = data[0]?.criado_em ?? visto.current ?? ''
   }, [])
-  useEffect(() => { conta(); const t = setInterval(() => document.hidden || conta(), 30000); const c = sb.channel('n-' + eu.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notificacoes', filter: 'perfil_id=eq.' + eu.id }, conta).subscribe(); return () => { clearInterval(t); sb.removeChannel(c) } }, [eu.id])
+  useEffect(() => { conta(); const t = setInterval(() => (document.hidden && eu.papel !== 'dono') || conta(), 30000); const c = sb.channel('n-' + eu.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notificacoes', filter: 'perfil_id=eq.' + eu.id }, conta).subscribe(); return () => { clearInterval(t); sb.removeChannel(c) } }, [eu.id])
   useEffect(() => { setMais(false) }, [r0])
   const [rede, setRede] = useState(navigator.onLine)
   useEffect(() => { const f = () => setRede(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f) } }, [])
@@ -57,6 +52,7 @@ function Casca({ eu }) {
     <div className="min-w-0"><header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 bg-black px-4 pt-[env(safe-area-inset-top)] md:bg-fundo/95">{pai != null ? <a href={'#/' + pai} className="-ml-2 flex min-h-11 min-w-0 items-center gap-1 pr-3 active:opacity-60 md:hidden" aria-label={'Voltar de ' + nome}><ChevronLeft size={26} /><b className="truncate font-tit text-2xl font-extrabold">{nome}</b></a> : <a href="#/" className="min-w-0 md:hidden"><Logo a={eu.academia} /></a>}<span className="hidden md:block" />
       <div className="flex items-center gap-2">{DEMO && <button onClick={() => sb.auth.signOut()} aria-label="Trocar painel" className="flex min-h-11 items-center gap-1.5 rounded-full border border-linha px-3 text-sm font-semibold"><ArrowLeftRight size={16} />Trocar</button>}<a href="#/notificacoes" aria-label={`Notificações, ${nl} não lidas`} className="relative grid size-11 place-items-center rounded-full bg-card2"><Bell size={20} />{nl > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-lar px-1 text-center text-[13px] font-semibold text-black">{nl > 49 ? '49+' : nl}</span>}</a><a href="#/perfil" aria-label="Perfil" className={DEMO ? 'hidden md:block' : ''}><Foto path={eu.foto_path} nome={eu.nome} /></a></div></header>
       {!rede && <p role="status" className="bg-white px-4 py-2 text-center text-sm font-semibold text-black">{eu.papel === 'aluno' ? 'Sem internet. Dá para treinar normalmente.' : 'Sem internet. Os dados podem estar desatualizados.'}</p>}
+      {eu.papel === 'dono' && <div className="mx-auto max-w-5xl px-4 pt-3 empty:hidden"><Pedidos aqui={!itens.some(i => i[0] && i[0] === r0) && r0 !== 'aluno'} /></div>}
       <main key={[r0, ...r].join('/')} className={'entra mx-auto max-w-5xl space-y-4 px-4 ' + 'pt-3' + ' pb-40 md:pb-16'}><Tela r={r} conta={conta} /></main></div>
     {mais && <div className="fixed inset-0 z-30 bg-black/70 md:hidden" onClick={() => setMais(false)}><div className="sobe absolute inset-x-0 bottom-0 grid gap-1 rounded-t-3xl bg-card p-3 pb-[calc(env(safe-area-inset-bottom)+76px)]">{resto.map(i => <L key={i[0]} i={i} lado />)}</div></div>}
     {!foco && <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-card2 bg-black pb-[env(safe-area-inset-bottom)] md:hidden">{pe.map(i => <L key={i[0]} i={i} />)}{!al && <button onClick={() => setMais(!mais)} aria-expanded={mais} className={cx('flex min-h-15.5 flex-1 flex-col items-center justify-center gap-1 text-[13px] font-semibold active:opacity-60', mais || resto.some(i => i[0] === atual) ? 'text-white' : 'text-sub')}><span className={cx('grid h-7 w-14 place-items-center rounded-full', (mais || resto.some(i => i[0] === atual)) && 'bg-lar text-black')}><Menu size={21} /></span>Mais</button>}</nav>}
@@ -81,7 +77,7 @@ export default function App() {
   else if (s === null) t = DEMO ? <Escolha /> : <Entrada />
   else if (err && !eu) t = <Centro><p>{err}</p><Botao className="mt-4" onClick={recarregar}>Tentar de novo</Botao></Centro>
   else if (s === undefined || eu === undefined) t = <Centro><p className="text-sub" role="status">Carregando</p></Centro>
-  else if (!eu) t = <SemCadastro email={s.user.email} recarregar={recarregar} />
+  else if (!eu) t = <Pedir key={uid} user={s.user} recarregar={recarregar} />
   else if (eu.inativo) t = <Centro><h1 className="mb-3">Conta desativada</h1><p className="text-sub">Fale com a academia para voltar a usar o aplicativo.</p><Botao className="mt-5" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
   else if (SO_DONO && eu.papel !== 'dono') t = <UseApp eu={eu} />
   else t = <Barreira><Casca eu={eu} /></Barreira>
