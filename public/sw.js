@@ -1,5 +1,5 @@
 // Guarda a casca do aplicativo e os vídeos dos exercícios: abre rápido e funciona sem internet
-const C = 'rf-9', fixo = u => /\/(assets|exercicios)\/.*\.(js|css|woff2?|webp|mp4)$|\/(icone|capa|abertura\/)/.test(u.pathname)
+const C = 'rf-10', fixo = u => /\/(assets|exercicios)\/.*\.(js|css|woff2?|webp|mp4)$|\/(icone|capa|abertura\/)/.test(u.pathname)
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', './config.js', './icone-192.png']))) })
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())))
 const guarda = (k, r) => { if (r.ok && r.status === 200) { const c = r.clone(); caches.open(C).then(x => x.put(k, c)).catch(() => {}) } return r }
@@ -13,7 +13,7 @@ async function pedaco(r, faixa) {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith(new URL('teste/', self.registration.scope).pathname)) return
   if (fixo(u)) { const k = u.origin + u.pathname, faixa = e.request.headers.get('range'); e.respondWith(caches.match(k).then(r => r || fetch(k).then(x => guarda(k, x))).then(r => faixa && r.status === 200 ? pedaco(r, faixa) : r)) }
-  else if (e.request.mode === 'navigate') e.respondWith(fetch(e.request).then(r => guarda('./', r)).catch(() => caches.match('./')))
+  else if (e.request.mode === 'navigate' && !/\.html$/.test(u.pathname)) e.respondWith(fetch(e.request).then(r => guarda('./', r)).catch(() => caches.match('./')))
   else if (u.pathname.endsWith('/config.js')) e.respondWith(fetch(e.request).then(r => guarda('./config.js', r)).catch(() => caches.match('./config.js')))
 })
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(c => c[0] ? c[0].focus() : self.clients.openWindow('./'))) })
