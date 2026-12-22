@@ -31,6 +31,13 @@ android {
             applicationIdSuffix ".teste"
             signingConfig signingConfigs.teste
         }
+        // Prévia do aplicativo de verdade, ligada ao banco da academia, para instalar antes de ir para a loja
+        previa {
+            initWith debug
+            debuggable false
+            applicationIdSuffix ".previa"
+            matchingFallbacks = ['release']
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

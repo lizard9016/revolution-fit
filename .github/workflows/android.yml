@@ -1,5 +1,5 @@
 # Monta o aplicativo de teste para Android e deixa pronto para baixar na página de versões do projeto
-name: Aplicativo Android (teste)
+name: Aplicativo Android
 on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
@@ -20,8 +20,13 @@ jobs:
       - run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
         working-directory: android
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk RevolutionFit-teste.apk
+      - run: bash compilar-app.sh real && npx cap sync android
+      - run: ./gradlew assemblePrevia --no-daemon
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/previa/app-previa.apk RevolutionFit.apk
       - name: Publicar
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view teste >/dev/null 2>&1 || gh release create teste --prerelease --title "Versão de teste" --notes "Aplicativo de teste, com pessoas e valores inventados. No Android, baixe o arquivo RevolutionFit-teste.apk e toque nele para instalar."
-          gh release upload teste RevolutionFit-teste.apk --clobber
+          N="RevolutionFit.apk: o aplicativo da academia, entra com e-mail e senha. RevolutionFit-teste.apk: pessoas e valores inventados. No Android, baixe e toque no arquivo para instalar."
+          gh release view teste >/dev/null 2>&1 && gh release edit teste --title "Aplicativo Android" --notes "$N" || gh release create teste --prerelease --title "Aplicativo Android" --notes "$N"
+          gh release upload teste RevolutionFit.apk RevolutionFit-teste.apk --clobber
