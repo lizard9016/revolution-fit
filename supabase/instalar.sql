@@ -203,7 +203,7 @@ create index if not exists notif_perfil on notificacoes (perfil_id, criado_em de
 create table if not exists aparelhos (
   id uuid primary key default gen_random_uuid(),
   perfil_id uuid not null references perfis on delete cascade,
-  endereco text not null unique check (length(endereco) < 1200 and endereco ~ '^https://([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|google\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'),
+  endereco text not null unique check (length(endereco) < 1200 and endereco ~ '^https://([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|jmt17\.google\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'),
   p256dh text not null check (length(p256dh) between 80 and 100), auth text not null check (length(auth) between 16 and 40),
   criado_em timestamptz not null default now(), visto_em timestamptz not null default now()
 );
@@ -751,10 +751,11 @@ revoke all on function app.orfao(text) from public; grant execute on function ap
 create policy rf_fotos_dono on storage.objects for all to authenticated using (bucket_id = 'fotos' and app.orfao(name)) with check (false);
 create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text);
 
--- 8. BIBLIOTECA DE EXERCÍCIOS (54, igual para todas as academias)
+-- 8. BIBLIOTECA DE EXERCÍCIOS (55, igual para todas as academias)
 insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes, cuidados) values
   ('supino_reto', 'Supino reto com barra', 'Peito', 'Banco reto e barra', 'Peito, tríceps, ombro', array['Deite com os pés firmes no chão e segure a barra um pouco além dos ombros','Desça a barra devagar até a linha do peito','Empurre para cima até quase estender os braços'], array['Peça ajuda de alguém em cargas altas','Não bata a barra no peito']),
   ('supino_inclinado', 'Supino inclinado com halteres', 'Peito', 'Banco inclinado e halteres', 'Peito superior, ombro', array['Ajuste o banco entre 30 e 45 graus','Desça os halteres ao lado do peito','Suba aproximando os halteres sem bater um no outro'], array['Mantenha as costas apoiadas no banco','Não deixe os punhos dobrarem para trás']),
+  ('supino_inclinado_smith', 'Supino inclinado no Smith', 'Peito', 'Máquina Smith e banco inclinado', 'Peito superior, ombro, tríceps', array['Ajuste o banco entre 30 e 45 graus, com a barra na linha da parte alta do peito','Segure um pouco além dos ombros e gire a barra para soltar os ganchos','Desça devagar até perto do peito e empurre até quase estender os braços'], array['Ajuste as travas de segurança logo abaixo do peito','No fim da série, gire a barra e confira se os ganchos prenderam']),
   ('crucifixo', 'Crucifixo na máquina', 'Peito', 'Máquina voador (peck deck)', 'Peito', array['Ajuste o banco para as mãos ficarem na altura do peito','Feche os braços à frente em arco','Volte devagar até sentir o peito alongar'], array['Não abra os braços além do confortável','Mantenha os cotovelos levemente dobrados']),
   ('crossover', 'Crossover', 'Peito', 'Polia dupla', 'Peito', array['Fique no centro com um pé à frente','Puxe os cabos para baixo e para a frente até as mãos se encontrarem','Volte controlando a subida'], array['Mantenha o tronco parado','Não estique os cotovelos por completo']),
   ('flexao', 'Flexão de braço', 'Peito', 'Peso do corpo', 'Peito, tríceps', array['Apoie as mãos um pouco além dos ombros','Desça o corpo reto até perto do chão','Empurre o chão e volte'], array['Não deixe o quadril cair','Apoie os joelhos se ainda for difícil']),

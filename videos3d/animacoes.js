@@ -7,6 +7,7 @@ const cadeiraF = [{ pad: [160, 74, 160, 136] }, { pad: [140, 156, 180, 156] }, {
 export const ANIM = {
   supino_reto: { v: 'l', a: { ...deitado, hand: [132, 91] }, b: { hand: [147, 138] }, m: ['peito', 'triceps', 'ombro'], p: [{ t: 'bar' }], s: banco },
   supino_inclinado: { v: 'l', a: { h: [180, 152], t: -145, foot: [232, 206], hand: [137, 53.5] }, b: { hand: [150, 102] }, m: ['peito', 'ombro'], p: [{ t: 'db' }], s: [{ pad: [192, 170, 216, 170] }, { pad: [176, 170, 118, 130] }, { fer: [150, 156, 150, 212] }, { fer: [205, 176, 205, 212] }] },
+  supino_inclinado_smith: { v: 'l', a: { h: [180, 152], t: -145, foot: [232, 206], hand: [152, 60.5] }, b: { hand: [152, 109.5] }, m: ['peito', 'ombro', 'triceps'], p: [{ t: 'smith' }], s: [{ pad: [192, 170, 216, 170] }, { pad: [176, 170, 118, 130] }, { fer: [150, 156, 150, 212] }, { fer: [205, 176, 205, 212] }] },
   crucifixo: { v: 'f', a: { ...sentF, hand: [240, 88], e: -1 }, b: { hand: [168, 94] }, m: ['peito'], s: cadeiraF },
   crossover: { v: 'f', a: { h: [160, 118], leg: [80, 86], hand: [226, 48], e: -1 }, b: { hand: [168, 116] }, m: ['peito'], p: [{ t: 'cabos', de: [298, 20] }], s: [{ fer: [298, 16, 298, 212] }, { fer: [22, 16, 22, 212] }] },
   flexao: { v: 'l', a: { h: [152, 172], t: -21, foot: [70, 201], hand: [212, 206], ft: 62 }, b: { h: [156, 190], t: -6, hand: [212, 206] }, m: ['peito', 'triceps'] },

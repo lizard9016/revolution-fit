@@ -1,6 +1,7 @@
 // Frase que acompanha o vídeo: [ida, volta]. "d" = a ida é a descida (2 s) e a volta é a força (1 s); sem "d" é o contrário.
 const T = `supino_reto d|Desça até o peito|Empurre
 supino_inclinado d|Desça ao lado do peito|Empurre
+supino_inclinado_smith d|Desça até o alto do peito|Empurre
 supino_halteres d|Desça ao lado do peito|Empurre
 crucifixo|Feche os braços|Abra devagar
 crossover|Puxe até juntar as mãos|Volte devagar
