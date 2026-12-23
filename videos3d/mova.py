@@ -3,6 +3,7 @@ import numpy as np, ctypes, json, scipy.sparse as sp, os
 L_ = ctypes.CDLL(os.environ.get('LUZ', '/tmp/luz.so')); fp = lambda a: a.ctypes.data_as(ctypes.c_void_p)
 nm = lambda a: a / (np.linalg.norm(a) + 1e-9); orto = lambda a, e: a - e * (a @ e); ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 MUS = ['peito', 'costas', 'lombar', 'trapezio', 'abdomen', 'ombro', 'biceps', 'triceps', 'quadriceps', 'posterior', 'gluteo', 'panturrilha', 'abdutor', 'adutor']
+SAI = 'mulher/' if os.environ.get('SEXO') == 'f' else ''
 def base(a, f): a = nm(a); f = nm(orto(f, a)); return np.stack([a, f, np.cross(a, f)], 1) # colunas: eixo, frente, lado
 def gira(e, g): e = nm(e); K = np.array([[0, -e[2], e[1]], [e[2], 0, -e[0]], [-e[1], e[0], 0]]); return np.eye(3) + np.sin(g) * K + (1 - np.cos(g)) * K @ K
 def meio(R, k): # fração de uma rotação
@@ -14,8 +15,9 @@ def meio(R, k): # fração de uma rotação
 def leva(a, b): # menor giro que leva a em b
     a, b = nm(a), nm(b); e = np.cross(a, b); s = np.linalg.norm(e); return np.eye(3) if s < 1e-6 else gira(e, np.arctan2(s, a @ b))
 class Corpo:
-    def __init__(o, arq='/tmp/v4/corpo.npz'):
-        z = np.load(arq, allow_pickle=True); o.P = z['P'].astype(float); o.F = z['F']; o.We = z['We']; o.BO = [str(b) for b in z['BO']]; o.J = {k: np.array(v) for k, v in json.loads(str(z['J'])).items()}; o.z = {k: z[k] for k in ('ber', 'fai', 'ten', 'cab')}; o.chao = float(z['chao']); o.mus = z['mus']; o.fib = z['fib']
+    def __init__(o, arq=None):
+        o.fe = os.environ.get('SEXO') == 'f'; arq = arq or f"/tmp/v4/corpo{'-f' if o.fe else ''}.npz"
+        z = np.load(arq, allow_pickle=True); o.P = z['P'].astype(float); o.F = z['F']; o.We = z['We']; o.BO = [str(b) for b in z['BO']]; o.J = {k: np.array(v) for k, v in json.loads(str(z['J'])).items()}; o.z = {k: z[k] for k in ('ber', 'fai', 'ten', 'cab')}; o.chao = float(z['chao']); o.mus = z['mus']; o.fib = z['fib']; o.HC = z['HC']
         for k in o.J: o.J[k] = o.J[k] - [0, o.chao, 0]
         o.P[:, 1] -= o.chao; n = len(o.P); F = o.F; o.prep_sub()
         E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 3]], F[:, [3, 0]]]); E = E[E[:, 0] != E[:, 1]]; E = np.unique(np.sort(E, 1), axis=0); A = sp.coo_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (n, n)).tocsr()
@@ -62,7 +64,7 @@ class Corpo:
             S, E, W = h('upperarm01.' + g), h('lowerarm01.' + g), h('wrist.' + g); M = h('finger3-1.' + g); d = nm(M - W); fd = nm(J[f'finger3-3.{g}.t'] - M); n = nm(orto(fd, d)); x = nm(h('finger5-1.' + g) - h('finger2-1.' + g))
             Q, K, A = h('upperleg01.' + g), h('lowerleg01.' + g), h('foot.' + g); t = J[f'toe2-3.{g}.t'] - A; t[1] = 0
             r[s] = dict(C=h('clavicle.' + g), S=S, E=E, W=W, a=nm(E - S), af=nm(orto(nm(W - E), nm(E - S))), b=nm(W - E), d=d, n=n, x=nm(orto(orto(x, d), n)), sg=np.sign(np.cross(d, n) @ x), Q=Q, K=K, A=A, t=nm(K - Q), lf=nm(orto(np.array([1., 0, 0]), nm(K - Q))), c=nm(A - K), fd=nm(t), g=g, palma=(M - W))
-        r['HC'] = np.array([5., 88.5 - o.chao, 0]); r['pesc'] = h('neck01')
+        o.km = np.linalg.norm(r[0]['palma']) / 11.904; r['HC'] = o.HC - [0, o.chao, 0]; r['pesc'] = h('neck01')
     def pose(o, c, plana, slug, t):
         """c: 29 pontos de cena.mjs. Devolve os pontos do corpo já na pose."""
         r = o.r; P, u, f, hc, hu = c[:5]; z = nm(np.cross(f, u)); z = z if z[2] > 0 or abs(z[2]) < .5 else -z; M = {}
@@ -82,8 +84,8 @@ class Corpo:
             if b.startswith('neck'): k = {'neck01': .25, 'neck02': .5, 'neck03': .8}[b]; M[b] = ((1 - k) * A1[0] + k * Hd[0], (1 - k) * A1[1] + k * Hd[1])
         for s in (0, 1):
             q = r[s]; g = q['g']; S, E, H, af, gx, gn, gd = (c[i + s] for i in (5, 7, 9, 11, 23, 25, 27)); a = nm(E - S); b0 = nm(H - E); sobe = max(0, a @ u)
-            Sj = S - u * 3.2 * (1 - sobe) + a * 1.5 * sobe; Ej = E - a * 2.2; d = nm(gd); n = nm(orto(gn, d)); aberta = plana
-            Wj = H + np.array([0, 2.2, 0]) - d * 1 if aberta and not slug.startswith('abdominal') else H - d * 8 - n * 2.4
+            Sj = S - u * 3.2 * (1 - sobe) + a * 1.5 * sobe - (nm(S - c[6 - s]) * 1.6 if o.fe else 0); Ej = E - a * 2.2; d = nm(gd); n = nm(orto(gn, d)); aberta = plana
+            Wj = H + np.array([0, 2.2, 0]) - d * 1 if aberta and not slug.startswith('abdominal') else H - d * o.km * 8 - n * o.km * 2.4
             if slug.startswith('abdominal'): Wj = H - d * 5 - n * 1.5
             a, b = nm(Ej - Sj), nm(Wj - Ej); af = nm(orto(af, a)); C = pe(A1, q['C']); s0 = pe(A1, q['S']) - C; s1 = Sj - C; Rc = leva(s0, s1) @ X0; k = np.linalg.norm(s1) / np.linalg.norm(Rc @ (q['S'] - q['C'])); M['clavicle.' + g] = M['shoulder01.' + g] = tr(Rc * k, q['C'], C)
             def osso(p0, p1, a0, f0, q0, q1, f1): # leva um osso inteiro, com o comprimento certo
@@ -196,8 +198,17 @@ def ler(arq): # quadros de cena.mjs
     b = np.fromfile(arq, 'f4').astype(float); i = 0; Q = []
     while i < len(b): h = b[i:i + 16]; c = b[i + 16:i + 103].reshape(29, 3); ne = int(h[9]); E = b[i + 103:i + 103 + 14 * ne].reshape(ne, 14); Q.append((h, c, E)); i += 103 + 14 * ne
     return Q
+def pega(c, E, slug): # na barra fixa a mão vai até a barra
+    if slug != 'barra_fixa': return c
+    c = c.copy()
+    for i in (9, 10):
+        L = []
+        for e in E:
+            if e[0] == 0 and e[11] < 2 and abs(e[3] - e[6]) < 5: d = e[5:8] - e[2:5]; L.append(e[2:5] + d * np.clip((c[i] - e[2:5]) @ d / (d @ d), 0, 1) - c[i])
+        v = min(L, key=np.linalg.norm); c[i] += v; c[i - 2] += v * .5
+    return c
 def desenha(co, q, slug, T, cam=None, tempo=None):
-    h, c, E = q; X = co.pose(c, int(h[11]), slug, h[10] if tempo is None else tempo); E = encosta(co, E, X, slug)
+    h, c, E = q; c = pega(c, E, slug); X = co.pose(c, int(h[11]), slug, h[10] if tempo is None else tempo); E = encosta(co, E, X, slug)
     mk, au = int(h[8]), int(h[13]); pr = np.zeros(len(X)); se = np.zeros(len(X)); fi = np.zeros(len(X))
     for k in range(14):
         if mk >> k & 1:

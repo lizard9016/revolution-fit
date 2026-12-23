@@ -45,7 +45,7 @@ if __name__ == '__main__':
     s, T, pasta = sys.argv[1], int(sys.argv[2]), sys.argv[3]; suf = sys.argv[4] if len(sys.argv) > 4 else ''; n = T * T * 3; I = json.load(open(f'{pasta}/{s}.json'))
     import mova; co = mova.Corpo(); Q = mova.ler(f'{pasta}/{s}'); mova.prepara(co, Q, s); F = []; Ms = []
     for x in Q: a, b = mova.desenha(co, x, s, T); F.append(a.tobytes()); Ms.append(b)
-    O = I['ordem']; q = [I['poses'][i] for i in O]; N = len(O); saida = f'public/exercicios/{s}{suf}.mp4'
+    O = I['ordem']; q = [I['poses'][i] for i in O]; N = len(O); saida = f'public/exercicios/{mova.SAI}{s}{suf}.mp4'
     f = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{T}x{T}', '-r', '25', '-i', '-', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', os.environ.get('CRF', '23'), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', saida], stdin=subprocess.PIPE)
     m = np.stack(Ms); I['setas'] = livre(I['setas'], m[[0, len(m) // 4, len(m) // 2, 3 * len(m) // 4, -1]])
     alfa = 0
@@ -60,5 +60,5 @@ if __name__ == '__main__':
     if not suf:
         o = Image.new('RGB', (840, 420))
         for k, b in enumerate((F[0], F[I['fim']])): o.paste(Image.frombytes('RGB', (T, T), b).resize((420, 420), Image.LANCZOS), (420 * k, 0))
-        o.save(f'public/exercicios/{s}.webp', quality=82, method=6)
+        o.save(f'public/exercicios/{mova.SAI}{s}.webp', quality=82, method=6)
     print(s, N, os.path.getsize(saida) // 1024, 'KB', flush=True)

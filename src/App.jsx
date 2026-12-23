@@ -1,8 +1,8 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, ClipboardList, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
-import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, rotaAtual, SITE, SO_DONO } from './lib'
+import { Apple, ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, ClipboardList, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
+import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, NATIVO, rotaAtual, SITE, SO_DONO, sexoDe } from './lib'
 import { botaoVoltar } from './nativo'
-import { Acao, Botao, Campo, Card, Ctx, cx, Foto, Form, Logo, Movimento, Privacidade } from './ui'
+import { Acao, Botao, Campo, Card, Ctx, cx, Foto, Form, Logo, Movimento, Privacidade, Sexo } from './ui'
 import { CEL, Entrada, IOS, senhaOk } from './entrada'
 import { googleVoltou } from './google'
 import * as Al from './aluno'
@@ -10,6 +10,7 @@ import * as Pe from './personal'
 import * as Mo from './modelos'
 import { Pedidos, Pedir } from './pedidos'
 import * as Do from './dono'
+import { Plano } from './plano'
 import * as Co from './comum'
 
 
@@ -22,9 +23,19 @@ function Escolha() {
 const Centro = ({ children }) => <main className="mx-auto max-w-md p-5 pt-[max(48px,calc(env(safe-area-inset-top)+20px))]"><Logo t={48} /><div className="mt-8">{children}</div></main>
 const NovaSenha = ({ pronto }) => <Centro><h1 className="mb-4">Criar senha nova</h1><Form ini={{}} feito="Senha trocada" salvar={async v => { senhaOk(v); await ok(sb.auth.updateUser({ password: v.senha })); pronto() }}>{c => <Campo r="Senha nova" type="password" className="col-span-2" {...c('senha', { autoComplete: 'new-password' })} />}</Form></Centro>
 const MENU = {
-  aluno: [['', 'Início', House, Al.Inicio], ['treino', 'Treino', Dumbbell, Al.Treino], ['progresso', 'Progresso', TrendingUp, Al.Progresso], ['mensagens', 'Mensagens', MessageCircle, Al.Conversa], ['calendario', 'Calendário', CalendarDays, Al.Calendario], ['exercicios', 'Vídeos', Library, Co.Biblioteca], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
+  aluno: [['', 'Início', House, Al.Inicio], ['treino', 'Treino', Dumbbell, Al.Treino], ['progresso', 'Progresso', TrendingUp, Al.Progresso], ['mensagens', 'Mensagens', MessageCircle, Al.Conversa], ['plano', 'Meu plano', Apple, Plano], ['calendario', 'Calendário', CalendarDays, Al.Calendario], ['exercicios', 'Vídeos', Library, Co.Biblioteca], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
   personal: [['', 'Início', House, Pe.Inicio], ['alunos', 'Alunos', Users, Pe.Alunos], ['exercicios', 'Exercícios', Library, Co.Biblioteca], ['mensagens', 'Mensagens', MessageCircle, Pe.Conversas], ['modelos', 'Treinos prontos', ClipboardList, Mo.Modelos], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
   dono: [['', 'Painel', House, Do.Painel], ['usuarios', 'Usuários', Users, Do.Usuarios], ['financeiro', 'Financeiro', Wallet, Do.Financeiro], ['relatorios', 'Relatórios', ChartColumn, Do.Relatorios], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['exercicios', 'Exercícios', Library, Co.Biblioteca], ['modelos', 'Treinos prontos', ClipboardList, Mo.Modelos], ['academia', 'Academia', Settings, Do.Academia], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
+}
+// Página aberta há muito tempo: troca sozinha quando está em segundo plano, ou oferece o botão
+function Versao({ foco }) {
+  const [nova, setNova] = useState(false), f0 = useRef(foco); f0.current = foco
+  useEffect(() => {
+    if (DEMO || NATIVO) return; const minha = document.querySelector('script[type=module][src*="index-"]')?.src.match(/index-[^/]+\.js/)?.[0]; if (!minha) return
+    const ve = async () => { try { const t = await (await fetch('./?v=' + Date.now(), { cache: 'no-store' })).text(), m = t.match(/index-[^/"]+\.js/)?.[0]; if (!m || m === minha) return; if (document.hidden && !f0.current && !document.querySelector('dialog[open]')) location.reload(); else setNova(true) } catch { /* sem internet */ } }
+    const i = setInterval(ve, 3e5), v = () => document.hidden || ve(); document.addEventListener('visibilitychange', v); return () => { clearInterval(i); document.removeEventListener('visibilitychange', v) }
+  }, [])
+  return nova && !foco && <button onClick={() => location.reload()} className="flex min-h-12 w-full items-center justify-center gap-2 bg-white px-4 font-semibold text-black">Tem versão nova. Toque para atualizar.</button>
 }
 function Casca({ eu }) {
   const [r0 = '', ...r] = useRota(), itens = MENU[eu.papel], [mais, setMais] = useState(false), [nl, setNl] = useState(0), visto = useRef(null)
@@ -42,16 +53,16 @@ function Casca({ eu }) {
   if (r0 === 'aluno' && eu.papel !== 'aluno') Tela = r[1] === 'ficha' ? Pe.EditorFicha : r[1] === 'semana' ? Mo.EditorSemana : Pe.Aluno
   if (r0 === 'notificacoes') Tela = Co.Notificacoes
   Tela ||= itens[0][3]
-  const atual = r0 === 'aluno' ? (eu.papel === 'dono' ? 'usuarios' : 'alunos') : r0, al = eu.papel === 'aluno', pe = al ? [...itens.slice(0, 4), itens[7]] : itens.slice(0, 4), resto = al ? itens.slice(4, 7) : itens.slice(4) // o aluno acha calendário, vídeos e avisos dentro de Perfil
-  const foco = (r0 === 'treino' && r[0]) || (r0 === 'modelos' && r[0]) || r[1] === 'ficha' || r[1] === 'semana' // telas de foco: sem barra de abas
-  const pai = r0 === 'aluno' ? (r[1] ? 'aluno/' + r[0] : atual) : (r0 === 'treino' || r0 === 'mensagens' || r0 === 'modelos') && r[0] ? r0 : pe.some(i => i[0] === r0) || !r0 ? null : al && r0 !== 'notificacoes' ? 'perfil' : ''
+  const atual = r0 === 'aluno' ? (eu.papel === 'dono' ? 'usuarios' : 'alunos') : r0, al = eu.papel === 'aluno', pe = al ? [...itens.slice(0, 4), itens.at(-1)] : itens.slice(0, 4), resto = al ? itens.slice(4, -1) : itens.slice(4) // o aluno acha calendário, vídeos e avisos dentro de Perfil
+  const foco = (r0 === 'treino' && r[0]) || (r0 === 'modelos' && r[0]) || (r0 === 'plano' && r[0]) || r[1] === 'ficha' || r[1] === 'semana' // telas de foco: sem barra de abas
+  const pai = r0 === 'aluno' ? (r[1] ? 'aluno/' + r[0] : atual) : (r0 === 'treino' || r0 === 'mensagens' || r0 === 'modelos' || r0 === 'plano') && r[0] ? r0 : pe.some(i => i[0] === r0) || !r0 ? null : al && r0 !== 'notificacoes' ? 'perfil' : ''
   const nome = r[1] === 'ficha' ? 'Treino' : r[1] === 'semana' ? 'Semana' : r0 === 'aluno' ? 'Aluno' : r0 === 'notificacoes' ? 'Notificações' : itens.find(i => i[0] === r0)?.[1]
   const L = ({ i: [k, t, I], lado }) => <a href={'#/' + k} aria-current={k === atual ? 'page' : undefined} className={cx('flex items-center font-semibold', lado ? 'min-h-11 gap-3 rounded-lg px-3' : 'min-h-15.5 flex-1 flex-col justify-center gap-1 text-[13px] active:opacity-60', k === atual ? lado ? 'bg-lar text-black' : 'text-white' : lado ? 'hover:bg-card2' : 'text-sub')}>{lado ? <I size={20} /> : <span className={cx('grid h-7 w-14 place-items-center rounded-full transition-colors', k === atual && 'bg-lar text-black')}><I size={21} /></span>}{t}</a>
   return <div className="md:grid md:grid-cols-[230px_minmax(0,1fr)]">
     <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-card2 bg-black p-4 md:flex"><div className="mb-5"><Logo a={eu.academia} /></div>{itens.map(i => <L key={i[0]} i={i} lado />)}</aside>
     <div className="min-w-0"><header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 bg-black px-4 pt-[env(safe-area-inset-top)] md:bg-fundo/95">{pai != null ? <a href={'#/' + pai} className="-ml-2 flex min-h-11 min-w-0 items-center gap-1 pr-3 active:opacity-60 md:hidden" aria-label={'Voltar de ' + nome}><ChevronLeft size={26} /><b className="truncate font-tit text-2xl font-extrabold">{nome}</b></a> : <a href="#/" className="min-w-0 md:hidden"><Logo a={eu.academia} /></a>}<span className="hidden md:block" />
       <div className="flex items-center gap-2">{DEMO && <button onClick={() => sb.auth.signOut()} aria-label="Trocar painel" className="flex min-h-11 items-center gap-1.5 rounded-full border border-linha px-3 text-sm font-semibold"><ArrowLeftRight size={16} />Trocar</button>}<a href="#/notificacoes" aria-label={`Notificações, ${nl} não lidas`} className="relative grid size-11 place-items-center rounded-full bg-card2"><Bell size={20} />{nl > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-lar px-1 text-center text-[13px] font-semibold text-black">{nl > 49 ? '49+' : nl}</span>}</a><a href="#/perfil" aria-label="Perfil" className={DEMO ? 'hidden md:block' : ''}><Foto path={eu.foto_path} nome={eu.nome} /></a></div></header>
-      {!rede && <p role="status" className="bg-white px-4 py-2 text-center text-sm font-semibold text-black">{eu.papel === 'aluno' ? 'Sem internet. Dá para treinar normalmente.' : 'Sem internet. Os dados podem estar desatualizados.'}</p>}
+      <Versao foco={foco} />{!rede && <p role="status" className="bg-white px-4 py-2 text-center text-sm font-semibold text-black">{eu.papel === 'aluno' ? 'Sem internet. Dá para treinar normalmente.' : 'Sem internet. Os dados podem estar desatualizados.'}</p>}
       {eu.papel === 'dono' && <div className="mx-auto max-w-5xl px-4 pt-3 empty:hidden"><Pedidos aqui={!itens.some(i => i[0] && i[0] === r0) && r0 !== 'aluno'} /></div>}
       <main key={[r0, ...r].join('/')} className={'entra mx-auto max-w-5xl space-y-4 px-4 ' + 'pt-3' + ' pb-40 md:pb-16'}><Tela r={r} conta={conta} /></main></div>
     {mais && <div className="fixed inset-0 z-30 bg-black/70 md:hidden" onClick={() => setMais(false)}><div className="sobe absolute inset-x-0 bottom-0 grid gap-1 rounded-t-3xl bg-card p-3 pb-[calc(env(safe-area-inset-bottom)+76px)]">{resto.map(i => <L key={i[0]} i={i} lado />)}</div></div>}
@@ -60,7 +71,7 @@ function Casca({ eu }) {
 }
 
 export default function App() {
-  const [s, setS] = useState(undefined), [eu, setEu] = useState(undefined), [rec, setRec] = useState(false), [tst, setT] = useState(null), [err, setErr] = useState('')
+  const [s, setS] = useState(undefined), [eu, setEu] = useState(undefined), [rec, setRec] = useState(false), [tst, setT] = useState(null), [err, setErr] = useState(''), [pers, setPers] = useState(() => ler('rf-personagem') || 'm') // dono e personal escolhem qual personagem ver
   const toast = useCallback((t, ruim) => setT({ t, ruim, k: Math.random() }), [])
   useEffect(() => { if (!tst) return; const x = setTimeout(() => setT(null), tst.ruim ? 6000 : 3000); return () => clearTimeout(x) }, [tst])
   useEffect(() => { if (!sb) return; const { data } = sb.auth.onAuthStateChange((e, x) => { if (e === 'PASSWORD_RECOVERY') setRec(true); if (e === 'SIGNED_OUT' && navigator.onLine) limpaCopias(); const c = !x && e !== 'SIGNED_OUT' && !navigator.onLine && ler('rf-eu'); setS(c ? { user: { id: c.user_id, email: c.email } } : x) }); return () => data.subscription.unsubscribe() }, [])
@@ -81,7 +92,7 @@ export default function App() {
   else if (eu.inativo) t = <Centro><h1 className="mb-3">Conta desativada</h1><p className="text-sub">Fale com a academia para voltar a usar o aplicativo.</p><Botao className="mt-5" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
   else if (SO_DONO && eu.papel !== 'dono') t = <UseApp eu={eu} />
   else t = <Barreira><Casca eu={eu} /></Barreira>
-  return <Ctx.Provider value={{ eu, toast, recarregar }}>{t}{tst && <Aviso key={tst.k} {...tst} />}</Ctx.Provider>
+  return <Ctx.Provider value={{ eu, toast, recarregar, pers, setPers: v => { guardar('rf-personagem', v); setPers(v) } }}><Sexo.Provider value={eu?.aluno ? sexoDe(eu.aluno.sexo, eu.nome) : pers}>{t}</Sexo.Provider>{tst && <Aviso key={tst.k} {...tst} />}</Ctx.Provider>
 }
 // O site é só do dono. Quem confirma o e-mail ou troca a senha pelo link cai aqui e segue para o aplicativo
 const UseApp = ({ eu }) => <Centro><h1 className="mb-3">Conta pronta, {eu.nome.split(' ')[0]}</h1><p className="text-sub">{CEL ? `Agora instale o aplicativo ${eu.academia.nome} e entre com ${eu.email}.` : `Agora pegue o celular: no Android, baixe o aplicativo; no iPhone, abra ${SITE} no Safari e adicione à Tela de Início. Entre com ${eu.email}.`}</p>

@@ -95,6 +95,10 @@ create table if not exists ficha_exercicios (
   carga numeric(7,2) check (carga >= 0), observacao text not null default ''
 );
 create index if not exists ficha_ex on ficha_exercicios (ficha_id, ordem);
+-- O que o personal personaliza em cada exercício: aq = aquecimento {s: séries, r: repetições, c: peso}, tec = tipo de série, junto = faz sem descanso com o próximo
+alter table ficha_exercicios add column if not exists extra jsonb not null default '{}' check (jsonb_typeof(extra) = 'object' and length(extra::text) < 500);
+-- Personagem dos vídeos: homem ou mulher. Vazio = o aplicativo adivinha pelo nome até a pessoa confirmar
+alter table alunos add column if not exists sexo text check (sexo in ('m','f'));
 -- Modelos de treino guardados pelo personal: uma lista de treinos com os exercícios de cada um
 create table if not exists modelos (
   id uuid primary key default gen_random_uuid(),
@@ -133,6 +137,17 @@ create table if not exists saude (
   respostas jsonb not null default '{}', alerta boolean not null default false,
   lesoes text not null default '' check (length(lesoes) <= 1000), remedios text not null default '' check (length(remedios) <= 1000),
   emergencia text not null default '' check (length(emergencia) <= 200), atualizado_em timestamptz not null default now()
+);
+-- Formulário de corpo e objetivo: base do cálculo de calorias e da sugestão de treino. Só o aluno e o personal dele leem.
+create table if not exists formularios (
+  aluno_id uuid primary key references alunos on delete cascade,
+  sexo text not null check (sexo in ('m','f')), nascimento date not null check (nascimento > '1900-01-01'),
+  altura numeric(3,2) not null check (altura between 1 and 2.4), peso numeric(5,1) not null check (peso between 25 and 350),
+  objetivo text not null check (objetivo in ('massa','emagrecer','recomp','manter')), nivel text not null check (nivel in ('ini','med','av')),
+  rotina text not null check (rotina in ('sentado','pe','pesado')), dias int not null check (dias between 2 and 6),
+  foco text not null default 'nenhum' check (foco in ('nenhum','pernas','peito','costas','bracos','abdomen')),
+  comida text not null default 'tudo' check (comida in ('tudo','ovolacto','vegano')), nao text[] not null default '{}' check (cardinality(nao) <= 10),
+  cuidado boolean not null default false, atualizado_em timestamptz not null default now()
 );
 -- Evolução: peso e fotos do próprio aluno.
 create table if not exists evolucao (
@@ -248,7 +263,7 @@ do $$ declare t text; r record; begin
   for r in select policyname, tablename from pg_policies where schemaname = 'public' and policyname like 'rf_%' loop
     execute format('drop policy %I on %I', r.policyname, r.tablename); end loop;
   foreach t in array array['academias','perfis','personais','alunos','observacoes','acompanhamentos','exercicios','videos','fichas','ficha_exercicios','modelos','pedidos',
-    'treinos','treino_exercicios','saude','evolucao','avaliacoes','metas','mensagens','avisos','notificacoes','pagamentos','despesas'] loop
+    'treinos','treino_exercicios','saude','formularios','evolucao','avaliacoes','metas','mensagens','avisos','notificacoes','pagamentos','despesas'] loop
     execute format('alter table %I enable row level security', t);
     execute format('revoke all on %I from anon, authenticated', t);
     execute format('grant select, insert, update, delete on %I to authenticated', t);
@@ -301,6 +316,10 @@ create policy rf_criar on treino_exercicios for insert to authenticated with che
 
 create policy rf_meu on saude for all to authenticated using (aluno_id = (select app.id()));
 create policy rf_ver on saude for select to authenticated using (exists (select 1 from alunos a where a.id = aluno_id and a.personal_id = (select app.id())));
+
+-- Sem personal definido, quem cuida do aluno é o dono, então ele pode ler
+create policy rf_meu on formularios for all to authenticated using (aluno_id = (select app.id()));
+create policy rf_ver on formularios for select to authenticated using (exists (select 1 from alunos a where a.id = aluno_id and (a.personal_id = (select app.id()) or (a.personal_id is null and (select app.papel()) = 'dono' and a.id in (select app.meus())))));
 
 create policy rf_meu on evolucao for all to authenticated using (aluno_id = (select app.id()));
 create policy rf_ver on evolucao for select to authenticated using (aluno_id in (select app.meus()) and (foto_path is null or app.fotos_liberadas(aluno_id)));
@@ -386,6 +405,15 @@ begin
   return null;
 end $$;
 create or replace trigger avisa after insert or update of atualizado_em on fichas for each row execute function app.avisa_ficha();
+create or replace function app.avisa_formulario() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into notificacoes (perfil_id, tipo, titulo, texto, destino)
+    select d.id, 'formulario', p.nome || case when tg_op = 'INSERT' then ' respondeu o formulário' else ' mudou o formulário' end, 'Veja a sugestão de treino e ajuste do seu jeito.', 'aluno/' || a.id
+    from alunos a join perfis p on p.id = a.id join perfis d on d.academia_id = p.academia_id and d.ativo and (d.id = a.personal_id or (a.personal_id is null and d.papel = 'dono'))
+    where a.id = new.aluno_id and not exists (select 1 from notificacoes n where n.perfil_id = d.id and n.tipo = 'formulario' and n.destino = 'aluno/' || a.id and not n.lida);
+  return null;
+end $$;
+create or replace trigger avisa after insert or update on formularios for each row execute function app.avisa_formulario();
 create or replace function app.avisa_mensagem() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into notificacoes (perfil_id, tipo, titulo, texto, destino)
@@ -535,8 +563,8 @@ begin
     if not found then raise exception 'Ficha não encontrada.'; end if;
     delete from ficha_exercicios where ficha_id = f;
   end if;
-  insert into ficha_exercicios (ficha_id, exercicio_id, ordem, series, repeticoes, descanso, carga, observacao)
-    select f, (x->>'exercicio_id')::uuid, o, (x->>'series')::int, coalesce(x->>'repeticoes',''), (x->>'descanso')::int, nullif(x->>'carga','')::numeric, coalesce(x->>'observacao','')
+  insert into ficha_exercicios (ficha_id, exercicio_id, ordem, series, repeticoes, descanso, carga, observacao, extra)
+    select f, (x->>'exercicio_id')::uuid, o, (x->>'series')::int, coalesce(x->>'repeticoes',''), (x->>'descanso')::int, nullif(x->>'carga','')::numeric, coalesce(x->>'observacao',''), coalesce(x->'extra', '{}')
     from jsonb_array_elements(p->'exercicios') with ordinality t(x, o);
   return f;
 end $$;

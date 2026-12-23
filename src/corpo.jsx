@@ -1,7 +1,7 @@
-// Mapa do corpo: o mesmo homem de frente e de costas, com cada músculo em uma camada que acende.
-import { useState } from 'react'
+// Mapa do corpo: homem ou mulher de frente e de costas, com cada músculo em uma camada que acende.
+import { useContext, useState } from 'react'
 import M from './musculos.json'
-import { cx, Modal } from './ui'
+import { cx, Modal, Sexo } from './ui'
 import { hoje, maisDias } from './lib'
 export const NOME = { peito: 'Peito', costas: 'Costas', lombar: 'Lombar', trapezio: 'Trapézio', abdomen: 'Abdômen', ombro: 'Ombros', biceps: 'Bíceps', triceps: 'Tríceps', quadriceps: 'Coxa, parte da frente', posterior: 'Coxa, parte de trás', gluteo: 'Glúteos', panturrilha: 'Panturrilhas', abdutor: 'Lateral do quadril', adutor: 'Parte interna da coxa' }
 const TRAS = ['costas', 'lombar', 'trapezio', 'triceps', 'posterior', 'gluteo', 'panturrilha', 'abdutor'], AJUDA = .5
@@ -10,9 +10,11 @@ export const temMapa = slug => !!M.ex[slug]
 export const forca = slug => { const [a, b] = M.ex[slug] || [[], []]; return Object.fromEntries([...b.map(k => [k, AJUDA]), ...a.map(k => [k, 1])]) }
 export const soma = L => { const r = {}; for (const s of L) for (const [k, v] of Object.entries(forca(s))) r[k] = Math.max(r[k] || 0, v); return r }
 export const lados = w => { const p = Object.keys(w).filter(k => w[k] > .8), t = p.filter(k => TRAS.includes(k)).length; return !p.length ? ['f'] : t === p.length ? ['c'] : t ? ['f', 'c'] : ['f'] }
-export const camadas = (w, l) => Object.entries(w).filter(([k, v]) => v > .04 && M.camadas.includes(k + '-' + l)).sort((a, b) => a[1] - b[1]).map(([k, v]) => [`./corpo/${k}-${l}.webp`, Math.min(1, v)])
+export const lugar = sx => './corpo/' + (sx === 'f' ? 'mulher/' : '')
+export const camadas = (w, l, sx) => Object.entries(w).filter(([k, v]) => v > .04 && M.camadas.includes(k + '-' + l) && !(sx === 'f' && k + l === 'costasf')).sort((a, b) => a[1] - b[1]).map(([k, v]) => [`${lugar(sx)}${k}-${l}.webp`, Math.min(1, v)])
 export function Corpo({ w, l, className }) {
-  return <span aria-hidden className={cx('relative block aspect-[320/620]', className)}><img src={`./corpo/${l}.webp`} alt="" className="absolute inset-0 size-full" />{camadas(w, l).map(([s, o]) => <img key={s} src={s} alt="" className="absolute inset-0 size-full transition-opacity duration-500" style={{ opacity: o }} />)}</span>
+  const sx = useContext(Sexo)
+  return <span aria-hidden className={cx('relative block aspect-[320/620]', className)}><img src={`${lugar(sx)}${l}.webp`} alt="" className="absolute inset-0 size-full" />{camadas(w, l, sx).map(([s, o]) => <img key={s} src={s} alt="" className="absolute inset-0 size-full transition-opacity duration-500" style={{ opacity: o }} />)}</span>
 }
 const lista = L => L.map(k => NOME[k]).join(', ')
 export function OndePega({ slug }) { // os dois lados, com a legenda

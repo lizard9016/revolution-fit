@@ -4,6 +4,7 @@ export const DEMO = import.meta.env.MODE === 'demo'
 export const HOSP = !!import.meta.env.VITE_HOSP // versão de teste publicada junto do site, em /teste
 export { NATIVO } from './nativo'
 import { guardaArquivo, NATIVO } from './nativo'
+import { adivinha } from './calculo'
 export const EX = HOSP ? '../exercicios' : './exercicios'
 const c0 = (typeof window !== 'undefined' && window.RF_CONFIG) || {}
 // Endereço do site: é para lá que vão os links dos e-mails, mesmo quando a pessoa está no aplicativo
@@ -105,6 +106,9 @@ export async function csv(nome, linhas) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv' })); a.download = nome + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 export const PLANO = { Mensal: 1, Trimestral: 3, Semestral: 6, Anual: 12 }
+// Personagem dos vídeos para um aluno: o que ele confirmou ou, até lá, o palpite pelo nome
+export const sexoDe = (sexo, nome) => sexo || adivinha(nome) || 'm'
+export const sexoDoAluno = async id => { const a = await ok(sb.from('alunos').select('sexo, perfis(nome)').eq('id', id).maybeSingle()); return sexoDe(a?.sexo, a?.perfis?.nome) }
 export const GRUPOS = ['Peito', 'Costas', 'Ombros', 'Bíceps', 'Tríceps', 'Pernas', 'Glúteos', 'Abdômen', 'Cardio']
 
 // Mensalidade: em que situação o aluno está
@@ -130,6 +134,8 @@ export async function enviaFila(id) {
 // ---------- Conquistas
 export function semanasSeguidas(T) { const S = new Set(T.map(t => maisDias(t.data, -diaSem(dt(t.data))))); let s = maisDias(hoje(), -diaSem()), n = 0; if (!S.has(s)) s = maisDias(s, -7); while (S.has(s)) { n++; s = maisDias(s, -7) } return n }
 export function recordes(T) { const m = {}; for (const t of T) for (const e of t.treino_exercicios) if (e.carga > 0 && (!m[e.nome] || +e.carga > m[e.nome].c)) m[e.nome] = { c: +e.carga, d: t.data }; return m }
-export const minutos = f => Math.round(f.ficha_exercicios.reduce((s, e) => s + e.series * (45 + e.descanso), 0) / 60 / 5) * 5 || 5
-export const PERGUNTAS = [['coracao', 'Um médico já disse que você tem problema no coração?'], ['peito', 'Você sente dor no peito quando se exercita?'], ['repouso', 'Teve dor no peito parado, no último mês?'], ['tontura', 'Já desmaiou ou perde o equilíbrio por tontura?'], ['ossos', 'Tem problema de osso ou articulação que pode piorar com exercício?'], ['pressao', 'Toma remédio para pressão ou coração?'], ['gravidez', 'Está grávida ou teve bebê há menos de 6 meses?'], ['outro', 'Conhece outro motivo para não se exercitar agora?']]
+export const minutos = f => Math.round(f.ficha_exercicios.reduce((s, e) => s + e.series * (45 + (e.extra?.junto ? 0 : e.descanso)) + (/min/.test(e.repeticoes) ? parseInt(e.repeticoes) * 60 : 0) + (e.extra?.aq?.s || 0) * 60, 0) / 60 / 5) * 5 || 5
+export const PERGUNTAS = [['coracao', 'Um médico já disse que você tem problema no coração?'], ['peito', 'Você sente dor no peito quando se exercita?'], ['repouso', 'Teve dor no peito parado, no último mês?'], ['tontura', 'Já desmaiou ou perde o equilíbrio por tontura?'], ['ossos', 'Sente dor ou desconforto em alguma articulação (joelho, ombro, coluna)?'], ['operou', 'Já fez alguma cirurgia?'], ['pressao', 'Toma remédio para pressão ou coração?'], ['gravidez', 'Está grávida ou teve bebê há menos de 6 meses?'], ['outro', 'Conhece outro motivo para não se exercitar agora?']]
+// Quando marca, abre o campo para contar: [campo, pergunta, exemplo]
+export const DETALHES = { ossos: [['ossos_onde', 'Em qual lugar e quando dói?', 'Joelho direito, ao agachar']], operou: [['operou_onde', 'Qual cirurgia e em que lugar?', 'Menisco do joelho esquerdo'], ['operou_tempo', 'Há quanto tempo?', '2 anos']] }
 export const ESFORCO = ['Muito leve', 'Leve', 'No ponto', 'Pesado', 'Pesado demais']

@@ -6,9 +6,9 @@ co = mova.Corpo(); S = '/tmp/mini/'
 def mini(s):
     T = 1000; q = mova.ler(S + s); mova.prepara(co, q, s); a, m = mova.desenha(co, q[0], s, T); c = json.load(open(S + s + '.json'))['corpo']; Y, X = np.where(m); P = np.array(c) * T
     x0, x1, y0, y1 = max(X.min(), P[:, 0].min() - 90), min(X.max(), P[:, 0].max() + 90), max(Y.min(), P[:, 1].min() - 90), min(Y.max(), P[:, 1].max() + 90); L = max(x1 - x0, y1 - y0) * 1.06; cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; L = min(L, T); cx, cy = np.clip([cx, cy], L / 2, T - L / 2)
-    Image.fromarray(a).crop((int(cx - L / 2), int(cy - L / 2), int(cx + L / 2), int(cy + L / 2))).resize((420, 420), Image.LANCZOS).save(f'public/exercicios/{s}-m.webp', quality=86, method=6)
+    Image.fromarray(a).crop((int(cx - L / 2), int(cy - L / 2), int(cx + L / 2), int(cy + L / 2))).resize((420, 420), Image.LANCZOS).save(f'public/exercicios/{mova.SAI}{s}-m.webp', quality=86, method=6)
 def mapa(): # corpo recortado de frente (f) e de costas (c), e cada músculo aceso em uma camada separada, para o aplicativo combinar
-    import os; D = 'public/corpo'; os.makedirs(D, exist_ok=True); q = [x for x in mova.ler('/tmp/mapa/elevacao_lateral')][0]; X = co.pose(q[1], 0, 'elevacao_lateral', 0); P = co.SB @ X; N = mova.normais(P, co.T); B = np.zeros((len(P), 10)); B[:, :3] = co.SB @ co.P
+    import os; D = 'public/corpo/' + mova.SAI; os.makedirs(D, exist_ok=True); q = [x for x in mova.ler('/tmp/mapa/elevacao_lateral')][0]; X = co.pose(q[1], 0, 'elevacao_lateral', 0); P = co.SB @ X; N = mova.normais(P, co.T); B = np.zeros((len(P), 10)); B[:, :3] = co.SB @ co.P
     for i, k in enumerate(('ber', 'ten', 'cab', 'fai')): B[:, 6 + i] = co.SB @ co.z[k]
     W, H = 640, 1240; al = np.array([(P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2 - 1, 0])
     def tira(A, az):

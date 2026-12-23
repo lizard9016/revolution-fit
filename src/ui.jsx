@@ -5,6 +5,8 @@ import { DEMO, erroPT, EX, useUrl } from './lib'
 
 export const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
+export const Sexo = createContext('m') // personagem dos vídeos: 'm' homem, 'f' mulher
+export const pasta = sx => EX + (sx === 'f' ? '/mulher' : '')
 export const cx = (...a) => a.filter(Boolean).join(' ')
 
 export function Botao({ tipo = 'cinza', className, ...p }) {
@@ -78,18 +80,18 @@ export function Curva({ d, un, alt }) {
 }
 export const Progresso = ({ v, t }) => <div className="h-2.5 overflow-hidden rounded-full bg-card2" role="progressbar" aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={t}><div className="h-full rounded-full bg-lar transition-[width] duration-300" style={{ width: Math.min(100, v * 100) + '%' }} /></div>
 // Vídeo do exercício (corpo 3D). O .webp guarda a posição inicial e a final lado a lado.
-const arq = (s, e) => `${EX}/${s}.${e}`, slugOk = s => /^[a-z_]+$/.test(s || '')
-const meio = (slug, t) => ({ backgroundImage: `url(${arq(slug, 'webp')})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#0b0b0b' })
+const arq = (s, e, sx) => `${pasta(sx)}/${s}.${e}`, slugOk = s => /^[a-z_]+$/.test(s || '')
+const meio = (slug, t, sx) => ({ backgroundImage: `url(${arq(slug, 'webp', sx)})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#0b0b0b' })
 // Na versão de teste o vídeo é baixado inteiro antes: alguns iPhones não tocam direto dessa hospedagem
 function useVideo(nome, liga) {
-  const [src, setSrc] = useState(!DEMO && liga ? arq(nome, 'mp4') : null)
-  useEffect(() => { if (!liga) return; const f = arq(nome, 'mp4'); if (!DEMO) return setSrc(f); let u, vivo = true; fetch(f).then(r => r.blob()).then(b => { if (vivo) setSrc(u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))) }).catch(() => vivo && setSrc(f)); return () => { vivo = false; if (u) URL.revokeObjectURL(u) } }, [nome, liga])
+  const sx = useContext(Sexo), [src, setSrc] = useState(!DEMO && liga ? arq(nome, 'mp4', sx) : null)
+  useEffect(() => { if (!liga) return; const f = arq(nome, 'mp4', sx); if (!DEMO) return setSrc(f); let u, vivo = true; fetch(f).then(r => r.blob()).then(b => { if (vivo) setSrc(u = URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))) }).catch(() => vivo && setSrc(f)); return () => { vivo = false; if (u) URL.revokeObjectURL(u) } }, [nome, liga])
   return src
 }
-export const Movimento = p => slugOk(p.slug) ? <Mov key={p.slug} {...p} /> : null
+export const Movimento = p => { const sx = useContext(Sexo); return slugOk(p.slug) ? <Mov key={sx + p.slug} {...p} /> : null }
 // Os dois lados ficam carregados, um por cima do outro. Na troca, o que está na tela só sai quando o outro já está no mesmo ponto do movimento.
 function Mov({ slug, nome, solto, simples }) {
-  const A = useRef(), B = useRef(), at = useRef(null), vez = useRef(0), atraso = useRef(.12), [on, setOn] = useState(false), [len, setLen] = useState(false), [viu, setViu] = useState(false), [lado, setLado] = useState(0), [quer, setQuer] = useState(0), [semB, setSemB] = useState(false)
+  const sx = useContext(Sexo), A = useRef(), B = useRef(), at = useRef(null), vez = useRef(0), atraso = useRef(.12), [on, setOn] = useState(false), [len, setLen] = useState(false), [viu, setViu] = useState(false), [lado, setLado] = useState(0), [quer, setQuer] = useState(0), [semB, setSemB] = useState(false)
   const sA = useVideo(slug, true), sB = useVideo(slug + '-2', viu && !simples)
   useEffect(() => { const v = A.current; at.current ||= v; v.muted = true; if (sA && !matchMedia('(prefers-reduced-motion:reduce)').matches) v.play().catch(() => {}) }, [sA])
   useEffect(() => { for (const v of [A.current, B.current]) if (v) { v.muted = true; v.defaultPlaybackRate = v.playbackRate = len ? .5 : 1 } }, [len, viu, sA, sB])
@@ -109,7 +111,7 @@ function Mov({ slug, nome, solto, simples }) {
     if (pa.readyState >= 1) vai(); else pa.addEventListener('loadedmetadata', vai, { once: true })
   }
   const video = (r, src, k, o) => <video ref={r} src={src || undefined} loop muted playsInline preload="auto" onPlaying={e => { e.target.playbackRate = len ? .5 : 1; if (e.target === at.current) { setOn(true); setViu(true) } }} onPause={e => e.target === at.current && setOn(false)} {...o} className={cx('absolute inset-0 size-full object-contain', (!viu || lado !== k) && 'pointer-events-none opacity-0')} />
-  return <div><div className="bg-[#0b0b0b]"><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0)}>
+  return <div><div className="bg-[#0b0b0b]"><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0, sx)}>
     {video(A, sA, 0, { 'aria-label': 'Vídeo do exercício ' + nome + '. Toque para pausar', onClick: alterna })}
     {!simples && viu && video(B, sB, 1, { 'aria-label': 'Vídeo do exercício ' + nome + ', outro lado. Toque para pausar', onClick: alterna, onError: () => { vez.current++; setQuer(0); setSemB(true) } })}
     {viu && !on && <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-full bg-black/60"><Play size={28} fill="currentColor" /></span></span>}</div></div>
@@ -122,12 +124,14 @@ function Frase({ v, slug }) {
   return <p aria-hidden className="flex-1 leading-tight">{f && <><b className="block font-tit text-[22px] leading-none font-extrabold">{f.t}</b>{f.ar && <span className="text-sm text-sub">{f.ar}</span>}</>}</p>
 }
 // Miniatura das listas: a pose mais clara, bem de perto
-export const Retrato = ({ slug, className }) => slugOk(slug) ? <img src={arq(slug + '-m', 'webp')} alt="" loading="lazy" decoding="async" width="360" height="360" className={cx('aspect-square bg-card2 object-cover', className)} /> : null
-export const Parado = ({ slug, t = 0, className }) => slugOk(slug) ? <div aria-hidden className={cx('aspect-square', className)} style={meio(slug, t)} /> : null
+export const Retrato = ({ slug, className }) => { const sx = useContext(Sexo); return slugOk(slug) ? <img src={arq(slug + '-m', 'webp', sx)} alt="" loading="lazy" decoding="async" width="360" height="360" className={cx('aspect-square bg-card2 object-cover', className)} /> : null }
+export const Parado = ({ slug, t = 0, className }) => { const sx = useContext(Sexo); return slugOk(slug) ? <div aria-hidden className={cx('aspect-square', className)} style={meio(slug, t, sx)} /> : null }
 export function Logo({ a, t = 36 }) {
   return <span className="flex min-w-0 items-center gap-2.5"><img src={a?.logo || './icone-192.png'} alt="" className="shrink-0 rounded-lg object-contain" style={{ width: t, height: t }} /><b className="truncate font-tit text-2xl leading-none font-extrabold">{a?.nome || 'Revolution Fit'}</b></span>
 }
-const PRIV = [['O que fica guardado', 'Nome, e-mail, telefone, endereço, data de nascimento, fichas, treinos feitos, cargas, avaliações, mensagens, mensalidades e, se você preencher, peso, fotos e respostas de saúde.'], ['Quem vê', 'Você vê tudo o que é seu. Seu personal vê seus treinos, avaliações, mensagens e respostas de saúde. O dono da academia vê cadastro, treinos, avaliações e pagamentos, mas não vê suas mensagens, fotos de evolução nem respostas de saúde.'], ['Fotos de evolução', 'Só você vê, a menos que libere para o seu personal em Perfil. Você pode desligar quando quiser.'], ['Entrar com Google', 'O aplicativo recebe só seu nome, e-mail e foto de perfil, para reconhecer você. Não acessa seus e-mails, contatos nem arquivos.'], ['Neste aparelho', 'Uma cópia da sua ficha fica no celular para funcionar sem internet. Ela é apagada quando você sai da conta.'], ['Seus direitos', 'Você pode pedir para a academia corrigir ou excluir seus dados. Registros de pagamento podem ser mantidos por obrigação legal.']]
+const PRIV = [['O que fica guardado', 'Nome, e-mail, telefone, endereço, data de nascimento, fichas, treinos feitos, cargas, avaliações, mensagens, mensalidades e, se você preencher, altura, peso, objetivo, alimentação, fotos e respostas de saúde.'], ['Quem vê', 'Você vê tudo o que é seu. Seu personal vê seus treinos, avaliações, mensagens, respostas de saúde e do formulário de objetivo. Se você não tiver personal, o dono vê esse formulário para montar seu treino. O dono da academia vê cadastro, treinos, avaliações e pagamentos, mas não vê suas mensagens, fotos de evolução nem respostas de saúde.'], ['Fotos de evolução', 'Só você vê, a menos que libere para o seu personal em Perfil. Você pode desligar quando quiser.'], ['Entrar com Google', 'O aplicativo recebe só seu nome, e-mail e foto de perfil, para reconhecer você. Não acessa seus e-mails, contatos nem arquivos.'], ['Neste aparelho', 'Uma cópia da sua ficha fica no celular para funcionar sem internet. Ela é apagada quando você sai da conta.'], ['Seus direitos', 'Você pode pedir para a academia corrigir ou excluir seus dados. Registros de pagamento podem ser mantidos por obrigação legal.']]
 export function Privacidade({ className }) { const [ab, setAb] = useState(false); return <><Botao tipo="texto" className={className} onClick={() => setAb(true)}>Privacidade</Botao>{ab && <Modal titulo="Privacidade" fechar={() => setAb(false)}><div className="space-y-4">{PRIV.map(([t, x]) => <div key={t}><h3>{t}</h3><p className="mt-1">{x}</p></div>)}</div></Modal>}</> }
+// Escolha entre homem e mulher
+export const EscolheSexo = ({ v, set, r = 'Personagem dos vídeos' }) => <div role="group" aria-label={r} className="grid grid-cols-2 gap-2">{[['f', 'Mulher'], ['m', 'Homem']].map(([k, t]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => set(k)} className={cx('min-h-12 rounded-xl px-4 font-semibold', v === k ? 'bg-white text-black' : 'bg-card2')}>{t}</button>)}</div>
 // Botão principal preso embaixo no celular
 export const Rodape = ({ children }) => <div className="fixed inset-x-0 bottom-0 z-20 border-t border-card2 bg-fundo px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:sticky md:rounded-2xl md:border md:pb-3"><div className="mx-auto max-w-5xl">{children}</div></div>
