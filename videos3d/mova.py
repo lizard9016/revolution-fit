@@ -127,6 +127,8 @@ class Corpo:
                     M[f'finger{j}-{i + 1}.{g}'] = (Hm @ Rk, HA[1] + Hm @ (pt - Rk @ p0))
             Q, K, A, T, lf = (c[i + s] for i in (13, 15, 17, 19, 21)); Qj = Q + u * 3 + (Q - P - u * ((Q - P) @ u)) * .3; tt = nm(K - Qj); lf = nm(orto(lf, tt)); fd = nm(T - A); dn = nm(orto(A - K, fd)) if abs(nm(A - K) @ fd) < .93 else nm(orto(np.array([0, -1., 0]), fd)); 
             if dn[1] > .3 and A[1] < 16: fd = nm(np.array([fd[0], 0, fd[2]])); fd = nm(fd - np.array([0, .30, 0])); dn = nm(orto(np.array([0, 1., 0]), fd)) # peito do pé no chão
+            if slug == 'bulgaro' and s: dn = nm(orto(np.array([0, 1., 0]), fd)) # peito do pé no banco do começo ao fim
+            if slug in ('gluteo_coice', 'cadeira_extensora', 'cadeira_flexora'): dn = nm(np.cross(fd, orto(np.cross(tt, lf), fd))) # a sola segue o joelho, sem virar quando a perna estica
             fd = nm(fd - dn * np.tan(np.radians(5.5))); dn = nm(orto(dn, fd)); Aj = A - dn * 1.4
             TH, Rt = osso(q['Q'], q['K'], q['t'], q['lf'], Qj, K, lf); Rq = leva(Rp @ q['t'], tt) @ Rp; kt = np.linalg.norm(K - Qj) / np.linalg.norm(q['K'] - q['Q']); Bt = base(q['t'], q['lf']); M['upperleg01.' + g] = tr(meio(Rt @ Rq.T, .5) @ Rq @ Bt @ np.diag([kt, 1, 1]) @ Bt.T, q['Q'], Qj); M['upperleg02.' + g] = tr(TH, q['Q'], Qj)
             k0, k1 = np.cross(q['t'], q['lf']), np.cross(tt, lf); SH, _ = osso(q['K'], q['A'], q['c'], np.cross(k0, q['c']), K, Aj, np.cross(k1, nm(Aj - K))); M['lowerleg01.' + g] = M['lowerleg02.' + g] = tr(SH, q['K'], K)
@@ -193,15 +195,20 @@ def pecas(E, fase=0):
     if not V: return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros(0)
     return np.concatenate(V), np.concatenate(N), np.concatenate(T), np.concatenate(M)
 PELE = np.array([.37, .192, .115], 'f4')
-def encosta(co, E, X, slug): # leva os estofados até o corpo, para ninguém flutuar nem afundar
+def encosta(co, E, X, slug): # leva os estofados até o corpo, para ninguém flutuar nem afundar. X: a pose, ou várias (vale a que mais encosta)
     if not hasattr(co, 'folga') or co.folga[0] != slug:
-        co.folga = (slug, {}); 
+        co.folga = (slug, {}); PN = []
+        for x, F in X if isinstance(X, list) else [(X, E)]: P = co.SB @ x; PN.append((P, normais(P, co.T), F))
         for i, e in enumerate(E):
             if e[0] == 2 and e[1] == 2 and slug not in ('esteira',):
-                a, b, c, d = e[2:5], e[5:8], e[8:11], e[11:14]; z = np.cross(b, c); q = X - a; k = 0 if d[0] < d[1] and d[0] < d[2] else 1; ex = [b, c, z]; n = ex[k]; ou = [j for j in range(3) if j != k]; m = (np.abs(q @ ex[ou[0]]) < d[ou[0]] * .92) & (np.abs(q @ ex[ou[1]]) < d[ou[1]] * .92); h = q @ n
-                if m.sum() < 12: continue
-                lado = 1 if np.median(h[m]) > 0 else -1; g = np.partition(h[m] * lado, 5)[5] - d[k]
-                if -7 < g < 14: co.folga[1][i] = n * lado * (g + 1.1)
+                a, b, c, d = e[2:5], e[5:8], e[8:11], e[11:14]; z = np.cross(b, c); k = 0 if d[0] < d[1] and d[0] < d[2] else 1; ex = [b, c, z]; n = ex[k]; ou = [j for j in range(3) if j != k]; G = []; lado = 0
+                for P, N, F in PN:
+                    q = P - F[i, 2:5]; m = (np.abs(q @ ex[ou[0]]) < d[ou[0]] * .92) & (np.abs(q @ ex[ou[1]]) < d[ou[1]] * .92); h = q @ n
+                    if slug == 'rosca_scott' and d[2] > 20: m &= (np.abs(P[:, 2]) > 12) & (q @ b > -4) # aqui quem apoia é o braço, não o peito
+                    if (m & (np.abs(h) < d[k] + 12)).sum() < 40: continue
+                    lado = lado or (1 if np.median(h[m & (np.abs(h) < d[k] + 12)]) > 0 else -1); v = m & (N @ n * lado < -.3) & (h * lado > -d[k] - 9) # só a pele virada para o estofado
+                    if v.sum() > 20: G.append(np.partition(h[v] * lado, 6)[6] - d[k])
+                if G and -15 < min(G) < 14: co.folga[1][i] = n * lado * (min(G) + 1.1)
     E = E.copy(); mov = [(E[i].copy(), v) for i, v in co.folga[1].items()]
     for i, v in co.folga[1].items(): E[i, 2:5] += v
     for e in E:
@@ -211,8 +218,8 @@ def encosta(co, E, X, slug): # leva os estofados até o corpo, para ninguém flu
                     q = e[j:j + 3] - w[2:5]; z = np.cross(w[5:8], w[8:11])
                     if abs(q @ w[5:8]) < w[11] + 1 and abs(q @ w[8:11]) < w[12] + 1.5 and abs(q @ z) < w[13] + 1: e[j:j + 3] += v; break
     return E
-def prepara(co, Q, slug): # acerta os estofados pela pose em que o corpo mais encosta
-    q = Q[-1] if slug == 'elevacao_pelvica' else Q[0]; encosta(co, q[2], co.pose(q[1], int(q[0][11]), slug, q[0][10], (q[0][14], q[0][15]), q[0][12] or 1.4), slug)
+def prepara(co, Q, slug): # acerta os estofados pelas poses do começo, do meio e do fim
+    encosta(co, Q[0][2], [(co.pose(ate_barra(q[1], q[2], slug), int(q[0][11]), slug, q[0][10], (q[0][14], q[0][15]), q[0][12] or 1.4), q[2]) for q in (Q[0], Q[len(Q) // 2], Q[-1])], slug)
 def ler(arq): # quadros de cena.mjs
     b = np.fromfile(arq, 'f4').astype(float); i = 0; Q = []
     while i < len(b): h = b[i:i + 16]; c = b[i + 16:i + 103].reshape(29, 3); ne = int(h[9]); E = b[i + 103:i + 103 + 14 * ne].reshape(ne, 14); Q.append((h, c, E)); i += 103 + 14 * ne
