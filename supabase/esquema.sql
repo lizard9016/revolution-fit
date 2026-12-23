@@ -138,6 +138,8 @@ create table if not exists saude (
   lesoes text not null default '' check (length(lesoes) <= 1000), remedios text not null default '' check (length(remedios) <= 1000),
   emergencia text not null default '' check (length(emergencia) <= 200), atualizado_em timestamptz not null default now()
 );
+-- Fica verdadeiro quando o aluno sem personal salva a tela que diz que o dono também vê
+alter table saude add column if not exists dono_ve boolean not null default false;
 -- Formulário de corpo e objetivo: base do cálculo de calorias e da sugestão de treino. Só o aluno e o personal dele leem.
 create table if not exists formularios (
   aluno_id uuid primary key references alunos on delete cascade,
@@ -315,7 +317,7 @@ create policy rf_ver on treino_exercicios for select to authenticated using (tre
 create policy rf_criar on treino_exercicios for insert to authenticated with check (exists (select 1 from treinos t where t.id = treino_id and t.aluno_id = (select app.id())));
 
 create policy rf_meu on saude for all to authenticated using (aluno_id = (select app.id()));
-create policy rf_ver on saude for select to authenticated using (exists (select 1 from alunos a where a.id = aluno_id and a.personal_id = (select app.id())));
+create policy rf_ver on saude for select to authenticated using (exists (select 1 from alunos a where a.id = aluno_id and (a.personal_id = (select app.id()) or (dono_ve and a.personal_id is null and (select app.papel()) = 'dono' and a.id in (select app.meus())))));
 
 -- Sem personal definido, quem cuida do aluno é o dono, então ele pode ler
 create policy rf_meu on formularios for all to authenticated using (aluno_id = (select app.id()));
