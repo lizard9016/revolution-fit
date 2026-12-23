@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Apple, CalendarDays, Check as Check2, ChevronRight, CirclePlay, HeartPulse, ImagePlus, Megaphone, Send, Trash2 } from 'lucide-react'
 import { dBR, DEMO, DETALHES, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, sexoDe, subir, useDados, useUrl } from './lib'
 import { Mensalidade } from './aluno'
-import { AjusteAvisos, Alertas, sair } from './avisos'
-import { lembretes } from './nativo'
+import { AjusteAvisos, Alertas, lembrar, sair } from './avisos'
 import { OndePega, temMapa } from './corpo'
 import { Aceitar } from './pedidos'
 import { Abas, Acao, Botao, Busca, Campo, Card, Check, cx, Dobra, Espera, Form, Foto, Item, Lista, Modal, Movimento, Parado, Privacidade, Retrato, EscolheSexo, useApp, Vazio } from './ui'
@@ -98,7 +97,7 @@ function Saude({ aberto }) {
 // Aviso do próprio celular nos dias da ficha
 function Lembrete() {
   const { eu, toast } = useApp(), K = 'rf-lembrete-' + eu.id, [h, setH] = useState(ler(K) || '')
-  const muda = async v => { setH(v); const F = v ? await ok(sb.from('fichas').select('dias').eq('aluno_id', eu.id).eq('ativa', true)) : [], deu = await lembretes([...new Set(F.flatMap(f => f.dias))], v).catch(() => false); if (!deu) { setH(''); guardar(K, null); return toast('Libere as notificações nos ajustes do celular', 1) } guardar(K, v || null); toast(v ? 'Lembrete ligado' : 'Lembrete desligado') }
+  const muda = async v => { setH(v); const deu = await lembrar(eu, v).catch(() => false); if (!deu) { setH(''); return toast('Libere as notificações nos ajustes do celular', 1) } toast(v ? 'Lembrete ligado' : 'Lembrete desligado') }
   return <Dobra t="Lembrete de treino" s={h ? `Às ${h}, nos dias da sua ficha` : 'Desligado'}><Campo r="Horário" type="time" value={h} onChange={e => e.target.value && muda(e.target.value)} />{h && <Botao className="mt-3" onClick={() => muda('')}>Desligar</Botao>}</Dobra>
 }
 function ExcluirConta() {
