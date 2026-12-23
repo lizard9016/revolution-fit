@@ -1,7 +1,8 @@
 import { Component, useCallback, useEffect, useRef, useState } from 'react'
 import { Apple, ArrowLeftRight, Bell, CalendarDays, ChevronLeft, ChartColumn, CircleUser, ClipboardList, Dumbbell, House, Library, Megaphone, Menu, MessageCircle, Settings, Users, Wallet, TrendingUp } from 'lucide-react'
-import { DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, NATIVO, rotaAtual, SITE, SO_DONO, sexoDe } from './lib'
+import { contaGuardada, DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, sb, semRede, useRota, INSTALADO, LOJAS, NATIVO, rede as rd, rotaAtual, SITE, SO_DONO, sexoDe } from './lib'
 import { botaoVoltar } from './nativo'
+import { avisoLigado, conferirAvisos, sair } from './avisos'
 import { Acao, Botao, Campo, Card, Ctx, cx, Elo, Foto, Form, Logo, Movimento, Privacidade, Sexo } from './ui'
 import { CEL, Entrada, IOS, senhaOk } from './entrada'
 import { googleVoltou } from './google'
@@ -42,7 +43,8 @@ function Casca({ eu }) {
   const conta = useCallback(async () => {
     const { data } = await sb.from('notificacoes').select('id,titulo,texto,criado_em').eq('lida', false).order('criado_em', { ascending: false }).limit(50); if (!data) return
     setNl(data.length)
-    if (visto.current != null && data[0] && data[0].criado_em > visto.current && window.Notification?.permission === 'granted') navigator.serviceWorker?.getRegistration().then(w => w?.showNotification(data[0].titulo, { body: data[0].texto, icon: './icone-192.png' }))
+    navigator.setAppBadge?.(data.length).catch(() => {})
+    if (!avisoLigado() && visto.current != null && data[0] && data[0].criado_em > visto.current && window.Notification?.permission === 'granted') navigator.serviceWorker?.getRegistration().then(w => w?.showNotification(data[0].titulo, { body: data[0].texto, icon: './icone-192.png' }))
     visto.current = data[0]?.criado_em ?? visto.current ?? ''
   }, [])
   useEffect(() => { conta(); const t = setInterval(() => (document.hidden && eu.papel !== 'dono') || conta(), 30000); const c = sb.channel('n-' + eu.id).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notificacoes', filter: 'perfil_id=eq.' + eu.id }, conta).subscribe(); return () => { clearInterval(t); sb.removeChannel(c) } }, [eu.id])
@@ -74,11 +76,23 @@ export default function App() {
   const [s, setS] = useState(undefined), [eu, setEu] = useState(undefined), [rec, setRec] = useState(false), [tst, setT] = useState(null), [err, setErr] = useState(''), [pers, setPers] = useState(() => ler('rf-personagem') || 'm') // dono e personal escolhem qual personagem ver
   const toast = useCallback((t, ruim) => setT({ t, ruim, k: Math.random() }), [])
   useEffect(() => { if (!tst) return; const x = setTimeout(() => setT(null), tst.ruim ? 6000 : 3000); return () => clearTimeout(x) }, [tst])
-  useEffect(() => { if (!sb) return; const { data } = sb.auth.onAuthStateChange((e, x) => { if (e === 'PASSWORD_RECOVERY') setRec(true); if (e === 'SIGNED_OUT' && navigator.onLine) limpaCopias(); const c = !x && e !== 'SIGNED_OUT' && !navigator.onLine && ler('rf-eu'); setS(c ? { user: { id: c.user_id, email: c.email } } : x) }); return () => data.subscription.unsubscribe() }, [])
+  useEffect(() => {
+    if (!sb) return
+    // Internet fora ou lenta: abre com o que está guardado e continua tentando, em vez de pedir a senha de novo
+    let rel; const tenta = () => { clearTimeout(rel); rel = setTimeout(async () => { if (navigator.onLine) await sb.auth.getSession().catch(() => {}); if (rd.presa) tenta() }, 4000) }
+    const segura = () => { if (!contaGuardada()) return false; rd.presa = true; const c = ler('rf-eu'); if (c) setS(v => v === undefined ? { user: { id: c.user_id, email: c.email } } : v); tenta(); return true }
+    const t = setTimeout(segura, navigator.onLine ? 3500 : 300)
+    const { data } = sb.auth.onAuthStateChange((e, x) => {
+      clearTimeout(t); if (e === 'PASSWORD_RECOVERY') setRec(true); if (e === 'SIGNED_OUT' && navigator.onLine) limpaCopias()
+      if (!x && e !== 'SIGNED_OUT' && segura()) return
+      const voltou = rd.presa; rd.presa = false; clearTimeout(rel); setS(x); if (voltou && x) dispatchEvent(new Event('online'))
+    })
+    return () => { clearTimeout(t); clearTimeout(rel); data.subscription.unsubscribe() }
+  }, [])
   useEffect(() => botaoVoltar(() => { if (DEMO) { const r = rotaAtual(); if (!r.length) return false; ir(r.length > 1 ? r.slice(0, -1).join('/') : ''); return true } if (!location.hash.slice(2)) return false; history.back(); return true }), [])
   useEffect(() => googleVoltou(e => toast(erroPT(e), 1)), [])
   const uid = s?.user.id
-  const recarregar = useCallback(async () => { try { setErr(''); const p = (!navigator.onLine && ler('rf-eu')) || await ok(sb.rpc('entrar')).catch(e => { const c = semRede(e) && ler('rf-eu'); if (c) return c; throw e }); if (p?.id) guardar('rf-eu', p); if (p?.academia?.logo_path) p.academia.logo = sb.storage.from('logos').getPublicUrl(p.academia.logo_path).data.publicUrl; setEu(p) } catch (e) { console.error(e); setErr(erroPT(e)) } }, [])
+  const recarregar = useCallback(async () => { try { setErr(''); const p = ((!navigator.onLine || rd.presa) && ler('rf-eu')) || await ok(sb.rpc('entrar')).catch(e => { const c = semRede(e) && ler('rf-eu'); if (c) return c; throw e }); if (p?.id) guardar('rf-eu', p); if (p?.id && !rd.presa) conferirAvisos(); if (p?.academia?.logo_path) p.academia.logo = sb.storage.from('logos').getPublicUrl(p.academia.logo_path).data.publicUrl; setEu(p) } catch (e) { console.error(e); setErr(erroPT(e)) } }, [])
   useEffect(() => { if (s === undefined) return; setEu(undefined); if (uid) recarregar(); else if (DEMO || location.hash.startsWith('#/')) ir('') }, [uid, s === undefined])
   // Volta ao aplicativo: confere de novo se a conta segue ativa e o que mudou nela
   useEffect(() => { if (!uid) return; let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (saiu && Date.now() - saiu > 120000) recarregar() }; document.addEventListener('visibilitychange', v); addEventListener('online', recarregar); return () => { document.removeEventListener('visibilitychange', v); removeEventListener('online', recarregar) } }, [uid])
@@ -89,14 +103,14 @@ export default function App() {
   else if (err && !eu) t = <Centro><p>{err}</p><Botao className="mt-4" onClick={recarregar}>Tentar de novo</Botao></Centro>
   else if (s === undefined || eu === undefined) t = <Centro><p className="text-sub" role="status">Carregando</p></Centro>
   else if (!eu) t = <Pedir key={uid} user={s.user} recarregar={recarregar} />
-  else if (eu.inativo) t = <Centro><h1 className="mb-3">Conta desativada</h1><p className="text-sub">Fale com a academia para voltar a usar o aplicativo.</p><Botao className="mt-5" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
+  else if (eu.inativo) t = <Centro><h1 className="mb-3">Conta desativada</h1><p className="text-sub">Fale com a academia para voltar a usar o aplicativo.</p><Botao className="mt-5" onClick={sair}>Sair</Botao></Centro>
   else if (SO_DONO && eu.papel !== 'dono') t = <UseApp eu={eu} />
   else t = <Barreira><Casca eu={eu} /></Barreira>
   return <Ctx.Provider value={{ eu, toast, recarregar, pers, setPers: v => { guardar('rf-personagem', v); setPers(v) } }}><Sexo.Provider value={eu?.aluno ? sexoDe(eu.aluno.sexo, eu.nome) : pers}>{t}</Sexo.Provider>{tst && <Aviso key={tst.k} {...tst} />}</Ctx.Provider>
 }
 // O site é só do dono. Quem confirma o e-mail ou troca a senha pelo link cai aqui e segue para o aplicativo
 const UseApp = ({ eu }) => <Centro><h1 className="mb-3">Conta pronta, {eu.nome.split(' ')[0]}</h1><p className="text-sub">{CEL ? `Agora instale o aplicativo ${eu.academia.nome} e entre com ${eu.email}.` : `Agora pegue o celular: no Android, baixe o aplicativo; no iPhone, abra ${SITE} no Safari e adicione à Tela de Início. Entre com ${eu.email}.`}</p>
-  {(LOJAS.android && !IOS || LOJAS.iphone) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone', !CEL || IOS], ['android', 'Baixar para Android', !IOS]].map(([k, n, v]) => v && LOJAS[k] && <Elo key={k} tipo="lar" href={LOJAS[k]}>{n}</Elo>)}</div>}{IOS && !LOJAS.iphone && <div className="mt-5"><Co.Instalar /></div>}<Botao className="mt-6" onClick={() => sb.auth.signOut()}>Sair</Botao></Centro>
+  {(LOJAS.android && !IOS || LOJAS.iphone) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone', !CEL || IOS], ['android', 'Baixar para Android', !IOS]].map(([k, n, v]) => v && LOJAS[k] && <Elo key={k} tipo="lar" href={LOJAS[k]}>{n}</Elo>)}</div>}{IOS && !LOJAS.iphone && <div className="mt-5"><Co.Instalar /></div>}<Botao className="mt-6" onClick={sair}>Sair</Botao></Centro>
 // Se uma tela quebrar, mostra uma saída em vez de tela preta
 class Barreira extends Component {
   state = { e: null }

@@ -14,6 +14,7 @@ export const INSTALADO = NATIVO || (typeof matchMedia === 'function' && matchMed
 export const SO_DONO = !DEMO && !INSTALADO && !!c0.soDono // o site no navegador atende só o dono; aluno e personal usam o aplicativo
 export const PRONTA = !!c0.academiaPronta
 export const LOJAS = c0.lojas || {}
+export const AVISOS = !!c0.avisos // liga depois que o banco e a função "avisar" estiverem prontos
 const c = DEMO ? { url: 'https://demo', chave: 'demo' } : c0
 export const configurado = /^https?:\/\//.test(c.url || '') && !/COLE/.test(c.chave || 'COLE')
 export const sb = configurado ? createClient(c.url.trim().replace(/\/+$/, ''), c.chave.trim(), { auth: { flowType: 'implicit' } }) : null
@@ -122,9 +123,12 @@ export function situacao(a, P) {
 }
 export const zapCom = (tel, texto) => { const u = zap(tel); return u && u + '?text=' + encodeURIComponent(texto) }
 // ---------- Sem internet
-export const semRede = e => !navigator.onLine || /failed to fetch|network|load failed/i.test(e?.message || '')
+// A conta está guardada no aparelho, mas a internet ainda não respondeu para confirmar
+export const rede = { presa: false }
+export const contaGuardada = () => { try { return !!localStorage.getItem(sb.auth.storageKey) } catch { return false } }
+export const semRede = e => !navigator.onLine || rede.presa || /failed to fetch|network|load failed/i.test(e?.message || '')
 // Busca e guarda uma cópia no aparelho; sem internet, devolve a cópia
-export async function comCopia(k, fn) { if (!navigator.onLine) { const c = ler('rf-copia-' + k); if (c) return c } try { const d = await fn(); guardar('rf-copia-' + k, d); return d } catch (e) { const c = semRede(e) && ler('rf-copia-' + k); if (c) return c; throw e } }
+export async function comCopia(k, fn) { if (!navigator.onLine || rede.presa) { const c = ler('rf-copia-' + k); if (c) return c } try { const d = await fn(); guardar('rf-copia-' + k, d); return d } catch (e) { const c = semRede(e) && ler('rf-copia-' + k); if (c) return c; throw e } }
 export const limpaCopias = () => { try { Object.keys(localStorage).filter(k => /^rf-(copia|eu)/.test(k)).forEach(k => localStorage.removeItem(k)) } catch { /* sem armazenamento */ } }
 // Treinos feitos sem internet esperam aqui e sobem sozinhos depois (o banco não aceita o mesmo treino duas vezes)
 export const fila = id => ler('rf-fila-' + id) || []

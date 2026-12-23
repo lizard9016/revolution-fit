@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Apple, CalendarDays, Check as Check2, ChevronRight, CirclePlay, HeartPulse, ImagePlus, Megaphone, Send, Trash2 } from 'lucide-react'
 import { dBR, DEMO, DETALHES, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, sexoDe, subir, useDados, useUrl } from './lib'
 import { Mensalidade } from './aluno'
+import { AjusteAvisos, Alertas, sair } from './avisos'
 import { lembretes } from './nativo'
 import { OndePega, temMapa } from './corpo'
 import { Aceitar } from './pedidos'
@@ -68,10 +69,6 @@ export function Avisos() {
     <Espera q={q}>{d => d.length ? d.map(a => <Card key={a.id}><div className="flex items-start justify-between gap-3"><h2>{a.titulo}</h2>{(eu.papel === 'dono' || a.autor_id === eu.id) && <Acao tipo="texto" confirma="Confirmar" faz={async () => { await ok(sb.from('avisos').delete().eq('id', a.id)); await q.recarregar() }}>Excluir</Acao>}</div><p className="mt-1 whitespace-pre-wrap wrap-anywhere">{a.texto}</p><p className="mt-2 text-sm text-sub">{dBR(a.criado_em)}, {a.personal_id ? 'do personal' : 'da academia'}</p></Card>) : <Vazio>Nenhum aviso publicado.</Vazio>}</Espera>
     {novo && <Modal titulo="Publicar aviso" fechar={() => setNovo(false)}><p className="mb-3 text-sub">{eu.papel === 'dono' ? 'Todos os alunos e personais recebem.' : 'Seus alunos recebem.'}</p><Form ini={{}} botao="Publicar" feito="Aviso publicado" salvar={async v => { if (!v.titulo?.trim()) throw falha('Escreva o título.'); await ok(sb.from('avisos').insert({ academia_id: eu.academia_id, autor_id: eu.id, personal_id: eu.papel === 'dono' ? null : eu.id, titulo: v.titulo.trim(), texto: (v.texto || '').trim() })); setNovo(false); await q.recarregar() }}>{c => <><Campo r="Título" className="col-span-2" {...c('titulo', { maxLength: 120 })} /><Campo r="Texto" area className="col-span-2" {...c('texto')} /></>}</Form></Modal>}</>
 }
-export function Alertas() {
-  const { toast } = useApp(), [per, setPer] = useState(window.Notification?.permission)
-  return !NATIVO && !DEMO && per === 'default' && <Card className="flex flex-wrap items-center justify-between gap-3"><span>Receber alertas enquanto o aplicativo estiver aberto neste aparelho?</span><Botao onClick={async () => { const p = await Notification.requestPermission(); setPer(p); toast(p === 'granted' ? 'Alertas ligados' : 'Alertas não autorizados') }}>Ligar alertas</Botao></Card>
-}
 export function Notificacoes({ conta }) {
   const { eu, toast } = useApp(), [ac, setAc] = useState(null), pend = n => n.tipo === 'pedido' && P.d?.find(p => n.texto.startsWith(p.nome)), P = useDados(async () => eu.papel === 'dono' ? ok(sb.from('pedidos').select('*').eq('recusado', false).order('criado_em')) : [])
   const q = useDados(async () => { const d = await ok(sb.from('notificacoes').select('*').order('criado_em', { ascending: false }).limit(80)); if (d.some(x => !x.lida)) { await sb.from('notificacoes').update({ lida: true }).eq('lida', false); conta() } return d })
@@ -122,8 +119,8 @@ export function Perfil({ r = [] }) {
         <div className="mt-3 border-t border-card2 pt-2"><Check r="Meu personal pode ver minhas fotos de evolução" dica="Você pode mudar quando quiser. O dono da academia não vê." checked={foto} onChange={async e => { const v = e.target.checked; setFoto(v); try { await ok(sb.from('alunos').update({ autoriza_fotos: v }).eq('id', eu.id)); toast(v ? 'Fotos liberadas para o personal' : 'Fotos escondidas do personal') } catch (x) { setFoto(!v); toast(erroPT(x), 1) } }} /></div></Dobra></>}
     {eu.papel !== 'dono' && <Dobra t="Endereço e horários" s={eu.academia.nome}><p className="text-sub">{[eu.academia.endereco, eu.academia.telefone].filter(Boolean).join(', ')}</p>{Object.keys(eu.academia.horarios).length > 0 && <ul className="mt-3 space-y-2">{DIAS.map((d, i) => <li key={d} className="flex justify-between gap-3"><span>{d}</span><span className="text-sub">{eu.academia.horarios[i]?.join(' às ') || 'Fechado'}</span></li>)}</ul>}</Dobra>}
     {a && <Dobra t="Personagem dos vídeos" s={sexoDe(a.sexo, eu.nome) === 'f' ? 'Mulher' : 'Homem'}><EscolheSexo v={sexoDe(a.sexo, eu.nome)} set={async v => { try { await ok(sb.from('alunos').update({ sexo: v }).eq('id', eu.id)); await recarregar(); toast('Personagem trocado') } catch (x) { toast(erroPT(x), 1) } }} /></Dobra>}
-    {a && NATIVO && <Lembrete />}
+    <AjusteAvisos />{a && NATIVO && <Lembrete />}
     <Dobra t="Meus dados" s="Foto, nome, telefone e endereço">{foto1}<Form ini={eu} feito="Dados salvos" salvar={async v => { if (!v.nome?.trim()) throw falha('Escreva seu nome.'); await ok(sb.from('perfis').update({ nome: v.nome.trim(), telefone: v.telefone, endereco: v.endereco }).eq('id', eu.id)); await recarregar() }}>{c => <><Campo r="Nome" className="col-span-2" {...c('nome')} /><Campo r="Telefone" type="tel" className="col-span-2" {...c('telefone')} /><Campo r="Endereço" className="col-span-2" {...c('endereco')} /></>}</Form></Dobra>
     <Dobra t="Trocar senha"><Form ini={{}} botao="Trocar senha" feito="Senha trocada" salvar={async (v, set) => { if ((v.s || '').length < 8) throw falha('A senha precisa de pelo menos 8 caracteres.'); await ok(sb.auth.updateUser({ password: v.s })); set({}) }}>{c => <Campo r="Senha nova" type="password" className="col-span-2" {...c('s', { autoComplete: 'new-password' })} />}</Form></Dobra>
-    <Botao onClick={() => { limpaCopias(); sb.auth.signOut() }}>Sair da conta</Botao><Privacidade className="ml-2" />{eu.papel !== 'dono' && <ExcluirConta />}</>
+    <Botao onClick={sair}>Sair da conta</Botao><Privacidade className="ml-2" />{eu.papel !== 'dono' && <ExcluirConta />}</>
 }

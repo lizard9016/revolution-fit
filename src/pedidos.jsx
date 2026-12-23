@@ -1,4 +1,5 @@
 // Entrada sem cadastro: a pessoa pede, o dono aceita ou recusa
+import { sair } from './avisos'
 import { useEffect, useRef, useState } from 'react'
 import { UserPlus } from 'lucide-react'
 import { DEMO, falha, hBR, dBR, iso, hoje, ir, num, ok, PLANO, PRONTA, sb, zap } from './lib'
@@ -9,7 +10,7 @@ import { som } from './aluno'
 
 // ---------- Lado de quem pede ----------
 export function Pedir({ user, recarregar }) {
-  const { toast } = useApp(), [p, setP] = useState(undefined), [dono, setDono] = useState(false), sai = <Botao tipo="texto" onClick={() => sb.auth.signOut()}>Sair</Botao>
+  const { toast } = useApp(), [p, setP] = useState(undefined), [dono, setDono] = useState(false), sai = <Botao tipo="texto" onClick={sair}>Sair</Botao>
   const le = () => ok(sb.from('pedidos').select('nome,telefone,recusado').eq('user_id', user.id).maybeSingle()).then(setP, () => setP(x => x ?? null))
   useEffect(() => { le() }, [])
   // Enquanto espera, confere sozinho se a academia já respondeu

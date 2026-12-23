@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Apple, CalendarCheck, Check as Ok, ChevronLeft, ChevronRight, CloudOff, Dumbbell, Flame, HeartPulse, Medal, Minus, Plus, Share2, Trophy, Weight } from 'lucide-react'
 import { brl, comCopia, dBR, dec, DIA, DIAS, diaSem, dt, enviaFila, ESFORCO, falha, fila, guardar, hoje, ir, maisDias, maisMeses, mes1, mesBR, minutos, num, ok, p2, pl, recordes, reduzir, sb, sexoDe, sem as sem2, semanasSeguidas, semRede, sessao, situacao, subir, useDados, useUrl, zapCom } from './lib'
+import { Alertas } from './avisos'
 import { CorpoTreinado, Corpo, lados, MiniCorpo, soma } from './corpo'
 import { compartilhaTreino } from './partilha'
 import { avisaDescanso, NATIVO, vibra } from './nativo'
@@ -33,7 +34,7 @@ export function Inicio() {
   const { eu } = useApp(), q = useDados(() => comCopia('inicio-' + eu.id, () => basicos(eu)))
   useEffect(() => { const f = async () => { if (fila(eu.id).length && await enviaFila(eu.id)) q.recarregar() }; f(); addEventListener('online', f); return () => removeEventListener('online', f) }, [])
   const h = new Date().getHours(), oi = h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite'
-  return <><h1>{oi}, {eu.nome.split(' ')[0]}</h1><Espera q={q}>{({ F, T: T0, P, S, Q }) => {
+  return <><h1>{oi}, {eu.nome.split(' ')[0]}</h1><Alertas /><Espera q={q}>{({ F, T: T0, P, S, Q }) => {
     const esp = fila(eu.id), T = [...esp.map((p, i) => ({ id: 'f' + i, data: p.data, ficha_id: p.ficha_id, ficha_nome: '', treino_exercicios: [] })), ...T0]
     const d = diaSem(), H = doDia(F, d), fez = new Set(T.filter(t => t.data === hoje()).map(t => t.ficha_id)), f = H.find(x => !fez.has(x.id)), and = sessao(eu.id), a = and && and.iniciado_em && F.find(x => x.id === and.ficha_id)
     let prox = null; for (let i = 1; i < 8 && !prox; i++) { const x = doDia(F, (d + i) % 7)[0]; if (x) prox = [i === 1 ? 'Amanhã' : DIAS[(d + i) % 7], x] }

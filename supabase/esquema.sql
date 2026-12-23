@@ -199,6 +199,17 @@ create table if not exists notificacoes (
   lida boolean not null default false, criado_em timestamptz not null default now()
 );
 create index if not exists notif_perfil on notificacoes (perfil_id, criado_em desc);
+-- Celulares e computadores que recebem avisos com o aplicativo fechado. Só as funções mexem aqui.
+create table if not exists aparelhos (
+  id uuid primary key default gen_random_uuid(),
+  perfil_id uuid not null references perfis on delete cascade,
+  endereco text not null unique check (length(endereco) < 1200 and endereco ~ '^https://([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|jmt17\.google\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'),
+  p256dh text not null check (length(p256dh) between 80 and 100), auth text not null check (length(auth) between 16 and 40),
+  criado_em timestamptz not null default now(), visto_em timestamptz not null default now()
+);
+create index if not exists aparelhos_perfil on aparelhos (perfil_id);
+alter table aparelhos enable row level security; revoke all on aparelhos from anon, authenticated; grant all on aparelhos to service_role;
+alter table alunos add column if not exists lembrete_hora smallint default 8 check (lembrete_hora between 0 and 23); -- vazio = sem lembrete de treino
 -- Pedidos de entrada: quem cria conta sem estar cadastrado espera aqui até o dono aceitar
 create table if not exists pedidos (
   id uuid primary key default gen_random_uuid(),
@@ -618,18 +629,87 @@ begin
     'frequencia', (select coalesce(jsonb_agg(x), '[]') from (select al.nome, al.ativo, coalesce(pa.n, 0) n, ul.d ultimo from al left join pa on pa.aluno_id = al.id left join ul on ul.aluno_id = al.id order by 3 desc, 1) x)));
 end $$;
 
--- Lembrete do dia: roda toda manhã se o agendador (pg_cron) existir no projeto.
-create or replace function app.lembretes() returns void language sql security definer set search_path = public as $$
+-- Avisos com o aplicativo fechado: o banco chama a função "avisar" (supabase/functions/avisar), que entrega em cada aparelho.
+alter table app.config add column if not exists aviso_url text, add column if not exists aviso_chave text, add column if not exists push_publica text, add column if not exists push_secreta jsonb;
+update app.config set aviso_chave = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where aviso_chave is null;
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'Avisos com o app fechado precisam do pg_net: %', sqlerrm; end $$;
+create or replace function app.empurra() returns trigger language plpgsql security definer set search_path = public as $$
+declare c app.config; j jsonb;
+begin
+  select jsonb_agg(n.id) into j from novas n where exists (select 1 from aparelhos a where a.perfil_id = n.perfil_id);
+  select * into c from app.config limit 1;
+  if j is null or c.aviso_url is null then return null; end if;
+  perform net.http_post(url := c.aviso_url, body := jsonb_build_object('ids', j), headers := jsonb_build_object('Content-Type', 'application/json', 'x-chave', c.aviso_chave), timeout_milliseconds := 15000);
+  return null;
+exception when others then raise warning 'Aviso não enviado: %', sqlerrm; return null; -- o aviso nunca impede de gravar
+end $$;
+create or replace trigger empurra after insert on notificacoes referencing new table as novas for each statement execute function app.empurra();
+
+create or replace function chave_avisos() returns text language sql stable security definer set search_path = public as $$ select push_publica from app.config limit 1 $$;
+create or replace function ligar_avisos(p_endereco text, p_p256dh text, p_auth text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if app.id() is null then raise exception 'Entre na sua conta primeiro.'; end if;
+  insert into aparelhos (perfil_id, endereco, p256dh, auth) values (app.id(), p_endereco, p_p256dh, p_auth)
+    on conflict (endereco) do update set perfil_id = excluded.perfil_id, p256dh = excluded.p256dh, auth = excluded.auth, visto_em = now();
+  delete from aparelhos where id in (select id from aparelhos where perfil_id = app.id() order by visto_em desc offset 8);
+end $$;
+create or replace function desligar_avisos(p_endereco text) returns void language sql security definer set search_path = public as $$ delete from aparelhos where endereco = p_endereco and perfil_id = app.id() $$;
+create or replace function testar_aviso() returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from aparelhos where perfil_id = app.id()) then raise exception 'Ligue os avisos primeiro.'; end if;
+  if exists (select 1 from notificacoes where perfil_id = app.id() and tipo = 'teste' and criado_em > now() - interval '15 seconds') then raise exception 'Espere alguns segundos para testar de novo.'; end if;
+  delete from notificacoes where perfil_id = app.id() and tipo = 'teste';
+  insert into notificacoes (perfil_id, tipo, titulo, texto) values (app.id(), 'teste', 'Avisos funcionando', 'É assim que eles chegam, mesmo com o aplicativo fechado.');
+end $$;
+-- Só para a função "avisar"
+create or replace function avisos_para_enviar(p_chave text, p_ids uuid[]) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c app.config;
+begin
+  select * into c from app.config limit 1;
+  if p_chave is null or p_chave is distinct from c.aviso_chave then return null; end if;
+  return jsonb_build_object('publica', c.push_publica, 'secreta', c.push_secreta, 'itens', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'titulo', n.titulo, 'texto', n.texto, 'destino', n.destino,
+    'novas', (select count(*) from notificacoes x where x.perfil_id = n.perfil_id and not x.lida), 'aparelho', a.id, 'endereco', a.endereco, 'p256dh', a.p256dh, 'auth', a.auth))
+    from notificacoes n join perfis p on p.id = n.perfil_id and p.ativo join aparelhos a on a.perfil_id = n.perfil_id where n.id = any (p_ids)), '[]'));
+end $$;
+create or replace function guardar_chaves_avisos(p_chave text, p_publica text, p_secreta jsonb) returns void language sql security definer set search_path = public as $$
+  update app.config set push_publica = p_publica, push_secreta = p_secreta where push_publica is null and aviso_chave = p_chave $$;
+create or replace function tirar_aparelhos(p_ids uuid[]) returns void language sql security definer set search_path = public as $$ delete from aparelhos where id = any (p_ids) $$;
+revoke all on function avisos_para_enviar(text,uuid[]), guardar_chaves_avisos(text,text,jsonb), tirar_aparelhos(uuid[]) from public, anon, authenticated;
+grant execute on function avisos_para_enviar(text,uuid[]), guardar_chaves_avisos(text,text,jsonb), tirar_aparelhos(uuid[]) to service_role;
+revoke all on function chave_avisos(), ligar_avisos(text,text,text), desligar_avisos(text), testar_aviso() from public, anon;
+grant execute on function chave_avisos(), ligar_avisos(text,text,text), desligar_avisos(text), testar_aviso() to authenticated;
+
+-- Alunos com a mensalidade em aberto que vence no dia d (mesma regra da tela Financeiro)
+create or replace function app.vencendo(d date) returns table (id uuid, nome text, academia_id uuid) language sql stable security definer set search_path = public as $$
+  select p.id, p.nome, p.academia_id from alunos a join perfis p on p.id = a.id cross join (select date_trunc('month', d)::date c) m
+  where p.ativo and a.valor > 0 and d = c + least(a.dia_vencimento, extract(day from c + interval '1 month' - interval '1 day')::int) - 1 and a.entrou_em <= d and a.cobrar_desde <= c
+    and not exists (select 1 from pagamentos g where g.aluno_id = a.id and g.mes <= c and c < g.mes + make_interval(months => g.meses)) $$;
+-- Lembretes: roda de hora em hora se o agendador (pg_cron) existir no projeto. Treino na hora que o aluno escolheu; mensalidade às 9h.
+drop function if exists app.lembretes();
+create or replace function app.lembretes(agora timestamptz default now()) returns void language plpgsql security definer set search_path = public as $$
+declare l timestamp := agora at time zone 'America/Sao_Paulo'; h int := extract(hour from l); d date := l::date;
+begin
   insert into notificacoes (perfil_id, tipo, titulo, texto, destino)
-  select p.id, 'lembrete', 'Hoje é dia de treino', min(f.nome), 'treino' from fichas f join perfis p on p.id = f.aluno_id
-  where f.ativa and p.ativo and (extract(isodow from (now() at time zone 'America/Sao_Paulo'))::int - 1) = any (f.dias)
+  select p.id, 'lembrete', 'Hoje é dia de treino', min(f.nome), 'treino' from fichas f join perfis p on p.id = f.aluno_id join alunos a on a.id = p.id
+  where f.ativa and p.ativo and a.lembrete_hora = h and (extract(isodow from d)::int - 1) = any (f.dias)
+    and not exists (select 1 from treinos t where t.aluno_id = p.id and t.data = d)
     and not exists (select 1 from notificacoes n where n.perfil_id = p.id and n.tipo = 'lembrete' and n.criado_em > now() - interval '12 hours')
   group by p.id;
-  delete from pedidos where recusado and criado_em < now() - interval '30 days' $$;
+  if h <> 9 then return; end if;
+  insert into notificacoes (perfil_id, tipo, titulo, texto, destino)
+  select v.id, 'mensalidade', x.t, x.s, 'perfil' from (values (3, 'Sua mensalidade vence em 3 dias', 'Vence dia ' || to_char(d + 3, 'DD/MM') || '. Veja como pagar no seu perfil.'), (0, 'Sua mensalidade vence hoje', 'Veja como pagar no seu perfil.'),
+    (-1, 'Sua mensalidade venceu ontem', 'Se já pagou, avise a academia para dar baixa.')) x (k, t, s) cross join lateral app.vencendo(d + x.k) v
+  where not exists (select 1 from notificacoes n where n.perfil_id = v.id and n.tipo = 'mensalidade' and n.criado_em > now() - interval '12 hours');
+  insert into notificacoes (perfil_id, tipo, titulo, texto, destino)
+  select o.id, 'mensalidade', case when count(*) = 1 then 'Uma mensalidade venceu ontem' else count(*) || ' mensalidades venceram ontem' end, left(string_agg(v.nome, ', ' order by v.nome), 160), 'financeiro'
+  from app.vencendo(d - 1) v join perfis o on o.academia_id = v.academia_id and o.papel = 'dono' and o.ativo
+  where not exists (select 1 from notificacoes n where n.perfil_id = o.id and n.tipo = 'mensalidade' and n.criado_em > now() - interval '12 hours') group by o.id;
+  delete from pedidos where recusado and criado_em < now() - interval '30 days';
+end $$;
 do $$ begin
   create extension if not exists pg_cron;
-  perform cron.schedule('rf_lembretes', '0 9 * * *', 'select app.lembretes()'); -- 9h UTC = 6h de Brasília
-exception when others then raise notice 'Lembrete diário não agendado: %', sqlerrm; end $$;
+  perform cron.schedule('rf_lembretes', '0 * * * *', 'select app.lembretes()');
+exception when others then raise notice 'Lembretes não agendados: %', sqlerrm; end $$;
 
 revoke all on all functions in schema app from public, anon;
 grant usage on schema app to authenticated;

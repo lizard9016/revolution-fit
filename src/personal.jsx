@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ClipboardList, Copy, Flame, MessageCircle, MoonStar, Pencil, Phone, Search, Users } from 'lucide-react'
 import { dBR, dec, DIA, dias, falha, guardar, haDias, hoje, ESFORCO, ir, iso, ler, PERGUNTAS, DETALHES, maisDias, num, ok, PLANO, pl, sb, sem, sexoDe, sexoDoAluno, INSTALADO, LOJAS, SITE, SO_DONO, useDados, zap, zapCom } from './lib'
+import { Alertas } from './avisos'
 import { Abas, Acao, Botao, Busca, Campo, Card, Check, cx, Elo, EscolheSexo, Espera, Form, Foto, Item, Lista, Modal, Num, Nums, Rodape, Tag, useApp, Vazio } from './ui'
 import { Chat, Instalar } from './comum'
 import { extras } from './serie'
@@ -30,7 +31,7 @@ export function FormAluno({ ini, personais, salvo }) {
 
 export function Inicio() {
   const { eu } = useApp(), q = useDados(async () => { const [A, C, N, F, U] = await Promise.all([resumo(), ok(sb.from('acompanhamentos').select('*').eq('feito', false).order('data').limit(30)), ok(sb.from('notificacoes').select('*').eq('lida', false).order('criado_em', { ascending: false }).limit(4)), ok(sb.from('fichas').select('id,nome,aluno_id,revisao').eq('ativa', true).not('revisao', 'is', null).lte('revisao', maisDias(hoje(), 14)).order('revisao')), ok(sb.from('treinos').select('id,aluno_id,ficha_nome,data,esforco,comentario').order('finalizado_em', { ascending: false }).limit(12))]); return { A, C, N, F, U } })
-  return <><h1>Olá, {eu.nome.split(' ')[0]}</h1><Espera q={q}>{({ A, C, N, F, U }) => {
+  return <><h1>Olá, {eu.nome.split(' ')[0]}</h1><Alertas /><Espera q={q}>{({ A, C, N, F, U }) => {
     const at = A.filter(a => a.ativo), rec = at.filter(a => a.ultimo && dias(a.ultimo) <= 7).sort((x, y) => y.ultimo.localeCompare(x.ultimo)), par = at.filter(parado), sf = at.filter(a => !a.fichas), nome = id => A.find(a => a.id === id)?.nome || 'Aluno'
     const prox = [...C.map(c => ({ k: c.id, d: c.data, t: nome(c.aluno_id), s: c.assunto || 'Acompanhamento', a: c.aluno_id, c })), ...Object.values(F.reduce((m, f) => { const k = f.aluno_id + f.revisao; (m[k] ||= { k, d: f.revisao, t: nome(f.aluno_id), a: f.aluno_id, L: [] }).L.push(f.nome); return m }, {})).map(x => ({ ...x, s: x.L.length > 1 ? `Revisar ${x.L.length} fichas` : 'Revisar ' + x.L[0] }))].sort((x, y) => x.d.localeCompare(y.d))
     if (!A.length) return <Card><Vazio acao={<Botao tipo="lar" onClick={() => ir('alunos')}>Ir para alunos</Botao>}>Você ainda não tem alunos. Cadastre o primeiro ou peça para a academia ligar alunos a você.</Vazio></Card>

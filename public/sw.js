@@ -1,5 +1,5 @@
 // Guarda a casca do aplicativo e os vídeos dos exercícios: abre rápido e funciona sem internet
-const C = 'rf-16', fixo = u => /\/(assets|exercicios|corpo)\/.*\.(js|css|woff2?|webp|mp4)$|\/(icone|capa|abertura\/)/.test(u.pathname)
+const C = 'rf-17', fixo = u => /\/(assets|exercicios|corpo)\/.*\.(js|css|woff2?|webp|mp4)$|\/(icone|capa|abertura\/)/.test(u.pathname)
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', './config.js', './icone-192.png']))) })
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())))
 const guarda = (k, r) => { if (r.ok && r.status === 200) { const c = r.clone(); caches.open(C).then(x => x.put(k, c)).catch(() => {}) } return r }
@@ -16,4 +16,8 @@ self.addEventListener('fetch', e => {
   else if (e.request.mode === 'navigate' && !/\.html$/.test(u.pathname)) e.respondWith(fetch(e.request).then(r => guarda('./', r)).catch(() => caches.match('./')))
   else if (u.pathname.endsWith('/config.js')) e.respondWith(fetch(e.request).then(r => guarda('./config.js', r)).catch(() => caches.match('./config.js')))
 })
-self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window' }).then(c => c[0] ? c[0].focus() : self.clients.openWindow('./'))) })
+// Aviso que chega com o aplicativo fechado (o iPhone exige mostrar sempre)
+self.addEventListener('push', e => { let d = {}; try { d = e.data.json() } catch { /* sem conteúdo */ }
+  e.waitUntil(Promise.all([self.registration.showNotification(d.t || 'Revolution Fit', { body: d.x || '', icon: './icone-192.png', tag: d.id, data: { ir: d.ir || '' } }), d.n && self.navigator.setAppBadge?.(d.n).catch(() => {})])) })
+self.addEventListener('notificationclick', e => { const ir = e.notification.data?.ir || ''; e.notification.close()
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(c => { if (!c[0]) return self.clients.openWindow('./#/' + ir); c[0].postMessage({ ir }); return c[0].focus() })) })

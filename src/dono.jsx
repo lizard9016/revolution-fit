@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { CalendarCheck, Check as Check2, ChevronLeft, ChevronRight, CircleCheck, CircleDollarSign, Flame, TriangleAlert, UserPlus, Users, Wallet } from 'lucide-react'
 import { brl, csv, dias, dBR, dec, DIA, DIAS, dt, falha, haDias, hoje, ir, maisDias, maisMeses, mes1, MES, mesBR, num, ok, PLANO, reduzir, sb, sem, situacao, subir, todos, useDados, zapCom } from './lib'
 import { Abas, Acao, Barras, Botao, Busca, Campo, Card, Check, cx, Elo, Espera, Form, Foto, Item, Lista, Modal, Num, Nums, Tag, useApp, Vazio } from './ui'
-import { Alertas, Enviar, Instalar } from './comum'
+import { Enviar, Instalar } from './comum'
+import { Alertas } from './avisos'
 import { Convite, FormAluno, parado } from './personal'
 
 const rel = (a, b) => ok(sb.rpc('relatorio', { p_de: a, p_ate: b }))
