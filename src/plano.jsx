@@ -1,6 +1,6 @@
 // Meu plano: formulário de corpo e objetivo, IMC, calorias, exemplo de cardápio e a sugestão de treino
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { Apple, ChevronLeft, ChevronRight, Dumbbell, Flame, RefreshCw } from 'lucide-react'
 import { dBR, dec, DIA, falha, guardar, hoje, ir, ler, num, ok, pl, sb, sexoDe, useDados } from './lib'
 import { cardapio, COMIDA, conta, FOCO, idade, NAO, NIVEL, OBJ, ROTINA, sugere } from './calculo'
 import { Acao, Botao, Campo, Card, cx, Dobra, EscolheSexo, Espera, Item, Lista, Rodape, Tag, useApp } from './ui'
@@ -12,7 +12,7 @@ export function Plano({ r }) {
     const [f, F, E, A] = await Promise.all([busca(eu.id), ok(sb.from('fichas').select('id').eq('aluno_id', eu.id).eq('ativa', true)), ok(sb.from('evolucao').select('peso,data').eq('aluno_id', eu.id).not('peso', 'is', null).order('data', { ascending: false }).limit(1)), ok(sb.from('avaliacoes').select('altura,data').eq('aluno_id', eu.id).order('data', { ascending: false }).limit(5))])
     return { f, tem: F.length > 0, peso: E[0]?.peso, altura: A.find(a => a.altura)?.altura }
   }, [r[0]])
-  return <Espera q={q}>{d => r[0] === 'editar' ? <Perguntas d={d} /> : d.f ? <Resultado d={d} /> : <><h1>Meu plano</h1><Card><p>Responda cinco passos curtos: corpo, objetivo, treino, dia a dia e alimentação. O aplicativo mostra seu IMC, quantas calorias comer por dia, um exemplo de cardápio e uma sugestão de treino para o seu personal revisar.</p><Botao tipo="lar" className="mt-4 min-h-14! w-full text-lg" onClick={() => ir('plano/editar')}>Começar</Botao></Card></>}</Espera>
+  return <Espera q={q}>{d => r[0] === 'editar' ? <Perguntas d={d} /> : d.f ? <Resultado d={d} /> : <><h1>Meu plano</h1><Card><p className="text-lg leading-snug">Responda 5 passos curtos e receba:</p><ul className="mt-4 space-y-3.5">{[[Flame, 'Calorias por dia', 'Quanto comer para o seu objetivo, com o seu IMC'], [Apple, 'Exemplo de cardápio', 'Do jeito que você come no dia a dia'], [Dumbbell, 'Sugestão de treino', 'O personal revisa antes de valer']].map(([I, t, d]) => <li key={t} className="flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lar/12 text-lar"><I size={20} /></span><span className="leading-snug"><b className="block font-semibold">{t}</b><span className="text-sm text-sub">{d}</span></span></li>)}</ul><Botao tipo="lar" className="mt-5 min-h-14! w-full text-lg" onClick={() => ir('plano/editar')}>Começar</Botao></Card></>}</Espera>
 }
 
 // ---------- Formulário em passos curtos ----------

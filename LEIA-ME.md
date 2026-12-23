@@ -73,7 +73,7 @@ React, Vite, Tailwind, Supabase e Capacitor. Node 24 ou mais novo para o Capacit
 - `npm install`, `npm run dev`
 - `bash compilar.sh` faz o site; `bash compilar-app.sh teste` ou `real`, seguido de `npx cap sync`, faz o conteúdo do aplicativo
 - Banco: `supabase/esquema.sql` e a biblioteca em `supabase/exercicios.mjs`, juntados em `instalar.sql`
-- Vídeos: `videos3d/gerar.sh`. O corpo 3D vem do MakeHuman (domínio livre, CC0); `molde.py` monta o personagem, `cena.mjs` traz os movimentos, `mova.py` a pose e os aparelhos, `luz.c` a iluminação
+- Vídeos: `videos3d/gerar.sh`. O corpo 3D vem do MakeHuman (domínio livre, CC0); `molde.py` monta o personagem, `relevo.py` esculpe músculos e dobras da roupa, `cena.mjs` traz os movimentos, `mova.py` a pose e os aparelhos, `luz.c` a iluminação
 - Personagem mulher: mesmos nomes na pasta `mulher` de `public/exercicios` e `public/corpo`. O aplicativo escolhe pelo que o aluno confirmou ou pelo nome (`src/calculo.js`)
 - Calorias, cardápio de exemplo e sugestão de treino: `src/calculo.js`, contas feitas no aparelho, sem serviço pago
 - Mapa do corpo: `public/corpo` (uma camada por músculo) e `src/musculos.json` (o que cada exercício trabalha)

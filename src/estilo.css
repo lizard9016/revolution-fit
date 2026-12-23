@@ -6,7 +6,7 @@
 @layer base {
   :root{color-scheme:dark}
   html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
-  body{@apply bg-fundo text-white font-sans text-base; overflow-x:clip; overscroll-behavior-y:none; -webkit-tap-highlight-color:transparent}
+  body{@apply bg-fundo text-white font-sans text-base; background-image:radial-gradient(120% 46vh at 50% -12vh,rgb(255 106 0/.13),transparent 72%); background-repeat:no-repeat; background-attachment:fixed; overflow-x:clip; overscroll-behavior-y:none; -webkit-tap-highlight-color:transparent}
   button,a,summary,label{touch-action:manipulation}
   button,nav,header{-webkit-user-select:none;user-select:none}
   h1,h2,h3{@apply font-tit leading-tight font-extrabold; overflow-wrap:anywhere}
@@ -20,6 +20,13 @@
   input::-webkit-date-and-time-value{text-align:left}
   input[type=checkbox]{@apply size-6 shrink-0; accent-color:var(--color-lar)}
 }
+/* cartões e botões com um pouco de volume, para a tela não ficar chapada */
+.placa{background:linear-gradient(180deg,#1f1f21,#171719);box-shadow:inset 0 0 0 1px rgb(255 255 255/.055),inset 0 1px 0 rgb(255 255 255/.05)}
+.bt-lar{background:linear-gradient(180deg,#ff7f22,#ff6200);box-shadow:inset 0 1px 0 rgb(255 255 255/.3),0 10px 24px -12px rgb(255 98 0/.8)}
+.bt-cinza{background:linear-gradient(180deg,#303033,#262628);box-shadow:inset 0 1px 0 rgb(255 255 255/.07)}
+@media (hover:hover){.bt-lar:hover:not(:disabled),.bt-cinza:hover:not(:disabled){filter:brightness(1.1)}}
+@keyframes pulo{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.12)}}
+.pulo{animation:pulo .5s cubic-bezier(.2,.9,.3,1) both}
 @keyframes entra{from{opacity:0;transform:translateY(8px)}}
 .entra{animation:entra .22s ease-out}
 @keyframes sobe{from{transform:translateY(60px);opacity:.4}}

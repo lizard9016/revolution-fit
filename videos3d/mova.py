@@ -15,7 +15,7 @@ def meio(R, k): # fração de uma rotação
 def leva(a, b): # menor giro que leva a em b
     a, b = nm(a), nm(b); e = np.cross(a, b); s = np.linalg.norm(e); return np.eye(3) if s < 1e-6 else gira(e, np.arctan2(s, a @ b))
 class Corpo:
-    def __init__(o, arq=None):
+    def __init__(o, arq=None, det=True):
         o.fe = os.environ.get('SEXO') == 'f'; arq = arq or f"/tmp/v4/corpo{'-f' if o.fe else ''}.npz"
         z = np.load(arq, allow_pickle=True); o.P = z['P'].astype(float); o.F = z['F']; o.We = z['We']; o.BO = [str(b) for b in z['BO']]; o.J = {k: np.array(v) for k, v in json.loads(str(z['J'])).items()}; o.z = {k: z[k] for k in ('ber', 'fai', 'ten', 'cab')}; o.chao = float(z['chao']); o.mus = z['mus']; o.fib = z['fib']; o.HC = z['HC']; o.pegas = {}
         for k in o.J: o.J[k] = o.J[k] - [0, o.chao, 0]
@@ -26,7 +26,9 @@ class Corpo:
         o.rig = ss(.5, .95, o.We[:, [i for i, b in enumerate(o.BO) if b.startswith(('finger', 'metacarpal', 'wrist', 'head', 'foot', 'toe', 'special', 'orbic', 'oculi', 'levator', 'jaw', 'tongue', 'eye', 'risor', 'temporal', 'oris'))]].sum(1))
         b = o.P
         for _ in range(o.nal): b = o.L @ b
-        o.T0 = o.quadro(b); o.del0 = np.einsum('nji,nj->ni', o.T0, o.P - b); o.repouso()
+        o.T0 = o.quadro(b); o.del0 = np.einsum('nji,nj->ni', o.T0, o.P - b); o.repouso(); o.M2 = o.SB; o.T2 = o.T; o.D = None
+        d = f"/tmp/v4/{{}}{'-f' if o.fe else ''}.npz" # detalhe fino de relevo.py
+        if det and os.path.exists(d.format('det')): z = np.load(d.format('det')); o.M2 = sp.load_npz(d.format('sub')).tocsr(); o.T2 = z['T']; o.D = z['D'].astype(float); o.ex = np.stack([z['sl'], z['ll'], z['cor'], z['vei']], 1).astype(float); R = o.M2 @ o.P; o.fl = {(m, s): (o.M2 @ np.clip(o.mus[:, MUS.index(m)], 0, 1)) * (R[:, 2] * (1 if s == 0 else -1) > 0) for m in ('biceps', 'triceps', 'quadriceps', 'posterior', 'panturrilha') for s in (0, 1)}
     def quadro(o, P): # eixos locais de cada ponto da malha alisada
         F = o.F; f = np.cross(P[F[:, 2]] - P[F[:, 0]], P[F[:, 3]] - P[F[:, 1]]); N = np.stack([np.bincount(F.T.ravel(), np.tile(f[:, i], 4), len(P)) for i in range(3)], 1); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
         if not hasattr(o, 'viz'): o.viz = np.zeros(len(P), int); o.viz[F[:, 0]] = F[:, 1]; o.viz[F[:, 1]] = F[:, 2]; o.viz[F[:, 2]] = F[:, 3]; m = F[:, 3] != F[:, 0]; o.viz[F[m, 3]] = F[m, 0]
@@ -168,12 +170,13 @@ def caixa(c, X, Y, h, r):
                 if k != ax: u = q[:, k]; lv = np.array([-1, -1 + .3 * r / hh[k], -1 + r / hh[k], -.4 if r / hh[k] < .5 else -.1, 0, .4 if r / hh[k] < .5 else .1, 1 - r / hh[k], 1 - .3 * r / hh[k], 1]); q[:, k] = lv[np.rint((u + 1) * 4).astype(int)]
             p = q * hh; i = np.clip(p, -(hh - r), hh - r); d = p - i; d = i + d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9) * r; b0 = sum(len(v) for v in V); V.append(c + d @ np.stack([X, Y, Z])); m = np.arange(81).reshape(9, 9); A, B, C, D = m[:-1, :-1].ravel(), m[1:, :-1].ravel(), m[1:, 1:].ravel(), m[:-1, 1:].ravel(); t = np.concatenate([np.stack([A, B, C], 1), np.stack([A, C, D], 1)]); T.append((t if sg > 0 else t[:, ::-1]) + b0)
     return np.concatenate(V), np.concatenate(T)
-def pecas(E, fase=0):
-    V, N, T, M = [], [], [], []; nb = 0
-    def poe(v, t, m, ei=None):
+TAM = (9, 14, 17) # raio das anilhas, para a etiqueta de peso
+def pecas(E, fase=0, com=False):
+    V, N, T, M, G = [], [], [], [], []; nb = 0
+    def poe(v, t, m, ei=None, ge=None):
         nonlocal nb; nn = normais(v, t); c0 = v.mean(0) if ei is None else ei[0] + np.outer((v - ei[0]) @ ei[1], ei[1])
         if ((v - c0) * nn).sum() < 0: t = t[:, ::-1]; nn = -nn
-        V.append(v); N.append(nn); T.append(t + nb); M.append(np.full(len(t), m)); nb += len(v)
+        V.append(v); N.append(nn); T.append(t + nb); M.append(np.full(len(t), m)); G.append(np.zeros((len(v), 5)) if ge is None else ge); nb += len(v)
     for e in E:
         t, m, a, b, c, d = int(e[0]), int(e[1]), e[2:5], e[5:8], e[8:11], e[11:14]
         if t == 0:
@@ -184,17 +187,30 @@ def pecas(E, fase=0):
         elif t == 1:
             L = np.linalg.norm(b - a); r = d[0]
             if r > 8 and m in (1, 3): # anilha: aro alto, miolo rebaixado e furo de metal
-                h = L; p = [(0, 2.6), (0, r * .42), (.35, r * .45), (h * .22, r * .5), (h * .22, r * .82), (0, r * .87), (0, r * .97), (h * .12, r), (h * .88, r), (h, r * .97), (h, r * .87), (h * .78, r * .82), (h * .78, r * .5), (h - .35, r * .45), (h, r * .42), (h, 2.6)]; poe(*torno(a, b, dobra_perfil(p, .3), 72), m); D = nm(b - a); poe(*torno(a - D * .15, b + D * .15, dobra_perfil([(0, 1.4), (0, 3.1), (L + .3, 3.1), (L + .3, 1.4)], .15), 32), 0)
+                h = L; p = [(0, 2.6), (0, r * .42), (.35, r * .45), (h * .22, r * .5), (h * .22, r * .82), (0, r * .87), (0, r * .97), (h * .12, r), (h * .88, r), (h, r * .97), (h, r * .87), (h * .78, r * .82), (h * .78, r * .5), (h - .35, r * .45), (h, r * .42), (h, 2.6)]; v_, t_ = torno(a, b, dobra_perfil(p, .3), 72); D = nm(b - a); q = v_ - a; k = q @ D; q = q - np.outer(k, D); cima = nm(orto(np.array([0, 1., 0]) if abs(D[1]) < .9 else np.array([1., 0, 0]), D)); poe(v_, t_, m, ge=np.stack([q @ np.cross(cima, D) * np.where(k > L / 2, 1, -1) / r, q @ cima / r, np.zeros(len(q)), np.zeros(len(q)), np.full(len(q), 1. + int(np.argmin([abs(r - x) for x in TAM])) if L < 5.6 else 0.)], 1)); poe(*torno(a - D * .15, b + D * .15, dobra_perfil([(0, 1.4), (0, 3.1), (L + .3, 3.1), (L + .3, 1.4)], .15), 32), 0)
             else: q = 1.4 if m == 2 else .5; poe(*torno(a, b, dobra_perfil([(0, 1e-3), (0, r), (L, r), (L, 1e-3)], q), 48), m)
         else:
             if m == 4:
                 poe(*caixa(a, b, c, d, 1.2), 4); n = nm(c); 
                 for k in range(-6, 7): # riscos da esteira, para ver que ela anda
                     x = ((k / 6.5 + fase * 2 / 6.5 * 1) % 2 - 1) * (d[0] - 2); poe(*caixa(a + b * -x + n * (d[1] - .05), b, c, np.array([.7, .12, d[2] - 4]), .1), 6)
-            else: poe(*caixa(a, b, c, d, 2.2 if m == 2 else .7), m)
-    if not V: return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros(0)
-    return np.concatenate(V), np.concatenate(N), np.concatenate(T), np.concatenate(M)
-PELE = np.array([.37, .192, .115], 'f4')
+            else:
+                v_, t_ = caixa(a, b, c, d, 2.2 if m == 2 else .7); k = 0 if d[0] < d[1] and d[0] < d[2] else 1; ex = [b, c, np.cross(b, c)]; ou = [j for j in range(3) if j != k]
+                poe(v_, t_, m, ge=np.stack([(v_ - a) @ ex[ou[0]], (v_ - a) @ ex[ou[1]], np.full(len(v_), d[ou[0]]), np.full(len(v_), d[ou[1]]), np.full(len(v_), 10.)], 1) if m == 2 else None)
+    if not V: V, N, T, M, G = [np.zeros((0, 3))], [np.zeros((0, 3))], [np.zeros((0, 3), int)], [np.zeros(0)], [np.zeros((0, 5))]
+    r = np.concatenate(V), np.concatenate(N), np.concatenate(T), np.concatenate(M); return (*r, np.concatenate(G)) if com else r
+PELE = np.array([.37, .192, .115], 'f4'); NA = 14
+def etiquetas(n=512): # o nome da academia e o peso em volta das anilhas
+    import cairocffi as C; r = []
+    for kg in ('5 KG', '15 KG', '20 KG'):
+        b = bytearray(n * n * 4); s = C.ImageSurface.create_for_data(b, C.FORMAT_ARGB32, n, n); c = C.Context(s); c.select_font_face('Barlow Condensed', C.FONT_SLANT_NORMAL, C.FONT_WEIGHT_BOLD); c.set_source_rgba(1, 1, 1, 1)
+        for txt, meio_, tam, baixo in (('REVOLUTION FIT', -90, 50, 0), (kg, 90, 58, 1)):
+            c.set_font_size(tam); R = n / 2 * (.665 if not baixo else .69); L = [c.text_extents(x)[4] + 5 for x in txt]; a = np.radians(meio_) - (-1 if baixo else 1) * sum(L) / 2 / R
+            for x, l in zip(txt, L):
+                k = l / 2 / R * (-1 if baixo else 1); a += k; c.save(); c.translate(n / 2 + np.cos(a) * R, n / 2 + np.sin(a) * R); c.rotate(a + (np.pi / 2 if not baixo else -np.pi / 2)); c.move_to(-(l - 5) / 2, tam * .34); c.show_text(x); c.restore(); a += k
+        s.flush(); r.append(np.frombuffer(bytes(b), 'u1').reshape(n, n, 4)[..., 3])
+    return np.ascontiguousarray(np.stack(r))
+ETI = etiquetas(); L_.textura(fp(ETI), 512)
 def encosta(co, E, X, slug): # leva os estofados até o corpo, para ninguém flutuar nem afundar. X: a pose, ou várias (vale a que mais encosta)
     if not hasattr(co, 'folga') or co.folga[0] != slug:
         co.folga = (slug, {}); PN = []
@@ -233,6 +249,18 @@ def ate_barra(c, E, slug): # na barra fixa a mão vai até a barra
             if e[0] == 0 and e[11] < 2 and abs(e[3] - e[6]) < 5: d = e[5:8] - e[2:5]; L.append(e[2:5] + d * np.clip((c[i] - e[2:5]) @ d / (d @ d), 0, 1) - c[i])
         v = min(L, key=np.linalg.norm); c[i] += v; c[i - 2] += v * .5
     return c
+def superficie(co, X, c): # a pele fina, com os músculos esculpidos
+    P = co.M2 @ X; N = normais(P, co.T2)
+    if co.D is not None: # relevo esculpido, e o músculo que incha quando a junta dobra
+        D = co.D.copy(); ang = lambda a, b, d: np.degrees(np.arccos(np.clip(nm(c[b] - c[a]) @ nm(c[d] - c[b]), -1, 1))); k = .55 if co.fe else 1
+        for l in (0, 1):
+            cot = ss(20, 115, ang(5 + l, 7 + l, 9 + l)); joe = ss(15, 100, ang(13 + l, 15 + l, 17 + l))
+            for m, v in (('biceps', .62 * cot), ('triceps', .34 * (1 - cot)), ('quadriceps', .30 * (1 - joe)), ('posterior', .40 * joe), ('panturrilha', .26 * joe)): D += co.fl[m, l] * v * k
+        P = P + N * D[:, None]; N = normais(P, co.T2)
+    return P, N
+def fixo(co): # o que não muda com a pose: posição de repouso, roupa, tênis, cabelo
+    if not hasattr(co, 'fixo'): co.fixo = np.concatenate([co.M2 @ co.P, np.zeros((co.M2.shape[0], 3)), np.stack([co.M2 @ co.z[k] * (2.2 if co.fe and k == 'cab' else 1) for k in ('ber', 'ten', 'cab', 'fai')], 1), co.ex if co.D is not None else np.zeros((co.M2.shape[0], 4))], 1)
+    return co.fixo
 def desenha(co, q, slug, T, cam=None, tempo=None):
     h, c, E = q; c = ate_barra(c, E, slug); X = co.pose(c, int(h[11]), slug, h[10] if tempo is None else tempo, (h[14], h[15]), h[12] or 1.4); E = encosta(co, E, X, slug)
     mk, au = int(h[8]), int(h[13]); pr = np.zeros(len(X)); se = np.zeros(len(X)); fi = np.zeros(len(X))
@@ -241,10 +269,10 @@ def desenha(co, q, slug, T, cam=None, tempo=None):
             w = co.mus[:, k]; m = w > np.maximum(pr, se); fi[m] = co.fib[m, k]
             if au >> k & 1: se = np.maximum(se, w)
             else: pr = np.maximum(pr, w)
-    P = co.SB @ X; N = normais(P, co.T); A = np.zeros((len(P), 10)); 
-    if not hasattr(co, 'fixo'): co.fixo = np.concatenate([co.SB @ co.P, np.zeros((len(P), 3)), np.stack([co.SB @ co.z[k] for k in ('ber', 'ten', 'cab', 'fai')], 1)], 1)
-    A[:] = co.fixo; A[:, 3] = co.SB @ pr; A[:, 4] = co.SB @ se; A[:, 5] = co.SB @ fi
-    pul = h[7]; V, NN, TT, MM = pecas(E, h[10]); n = len(P); Pt = np.concatenate([P, V]).astype('f4'); Nt = np.concatenate([N, NN]).astype('f4'); Tt = np.concatenate([co.T, TT + n]).astype('i4').copy(); Mt = np.concatenate([np.zeros(len(co.T)), MM]).astype('u1'); At = np.concatenate([A, np.zeros((len(V), 10))]).astype('f4')
+    P, N = superficie(co, X, c)
+    A = np.zeros((len(P), NA))
+    fixo(co); A[:] = co.fixo; A[:, 3] = co.M2 @ pr; A[:, 4] = co.M2 @ se; A[:, 5] = co.M2 @ fi
+    pul = h[7]; V, NN, TT, MM, GG = pecas(E, h[10], True); n = len(P); Pt = np.concatenate([P, V]).astype('f4'); Nt = np.concatenate([N, NN]).astype('f4'); Tt = np.concatenate([co.T2, TT + n]).astype('i4').copy(); Mt = np.concatenate([np.zeros(len(co.T2)), MM]).astype('u1'); Ae = np.zeros((len(V), NA)); Ae[:, :4] = GG[:, :4]; Ae[:, 10] = GG[:, 4]; At = np.concatenate([A, Ae]).astype('f4')
     if cam is None:
         o, a = h[:3], h[3:6]; fw = nm(a - o); ri = nm(np.cross(fw, [0, 1, 0])); cam = [*o, *fw, *ri, *np.cross(ri, fw), h[6]]
-    cam = np.array(cam, 'f4'); ou = np.zeros((T, T, 3), 'u1'); ma = np.zeros((T, T), 'u1'); L_.desenha(T, T, fp(cam), len(Pt), fp(Pt), fp(Nt), fp(At), len(Tt), fp(Tt), fp(Mt), len(co.T), ctypes.c_float(pul), fp(PELE), fp(ou), fp(ma)); return ou, ma
+    cam = np.array(cam, 'f4'); ou = np.zeros((T, T, 3), 'u1'); ma = np.zeros((T, T), 'u1'); L_.desenha(T, T, fp(cam), len(Pt), fp(Pt), fp(Nt), fp(At), len(Tt), fp(Tt), fp(Mt), len(co.T2), ctypes.c_float(pul), fp(PELE), fp(ou), fp(ma)); return ou, ma

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Play, Rotate3d, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Play, Search, Rotate3d, X } from 'lucide-react'
 import { fase } from './fases'
 import { DEMO, erroPT, EX, useUrl } from './lib'
 
@@ -10,9 +10,11 @@ export const pasta = sx => EX + (sx === 'f' ? '/mulher' : '')
 export const cx = (...a) => a.filter(Boolean).join(' ')
 
 export function Botao({ tipo = 'cinza', className, ...p }) {
-  const e = { lar: 'bg-lar text-black hover:bg-[#ff8126]', cinza: 'bg-card2 text-white hover:bg-[#333]', claro: 'bg-white text-black', texto: 'text-sub underline underline-offset-4 px-2!' }[tipo]
-  return <button type="button" {...p} className={cx('min-h-12 rounded-xl px-4 py-2 font-semibold transition active:scale-[.97] inline-flex items-center justify-center gap-2', e, className)} />
+  return <button type="button" {...p} className={cx(jeito(tipo), className)} />
 }
+const jeito = tipo => cx('min-h-12 rounded-xl px-4 py-2 font-semibold transition active:scale-[.97] inline-flex items-center justify-center gap-2', { lar: 'bt-lar text-black', cinza: 'bt-cinza text-white', claro: 'bg-white text-black', texto: 'text-sub underline underline-offset-4 px-2!' }[tipo])
+// Link com cara de botão (WhatsApp, lojas): sempre abre fora do aplicativo
+export const Elo = ({ tipo = 'cinza', className, ...p }) => <a target="_blank" rel="noopener" {...p} className={cx(jeito(tipo), 'shrink-0', className)} />
 // Botão que faz algo no servidor: trava enquanto roda e mostra o erro
 export function Acao({ faz, feito, confirma, children, ...p }) {
   const { toast } = useApp(), [r, setR] = useState(false), [c, setC] = useState(false)
@@ -20,15 +22,18 @@ export function Acao({ faz, feito, confirma, children, ...p }) {
   const clique = async () => { if (confirma && !c) return setC(true); setC(false); setR(true); try { await faz(); feito && toast(feito) } catch (e) { e.meu || console.error(e); toast(erroPT(e), 1) } finally { setR(false) } }
   return <Botao {...p} disabled={r || p.disabled} onClick={clique}>{c ? confirma : children}</Botao>
 }
-export const Card = ({ className, ...p }) => <section {...p} className={cx('rounded-2xl bg-card p-4', className)} />
+export const Card = ({ className, ...p }) => <section {...p} className={cx('rounded-2xl placa p-4', className)} />
 // Seção que abre no toque: deixa a tela curta
-export const Dobra = ({ t, s, dir, aberta, solta, children }) => <details open={aberta} className={cx('group', !solta && 'rounded-2xl bg-card')}><summary className={cx('flex min-h-14 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden', !solta && 'px-4')}><span className="min-w-0 flex-1"><b className="block font-semibold">{t}</b>{s && <span className="block text-sm text-sub">{s}</span>}</span>{dir}<ChevronDown size={20} className="text-sub transition-transform group-open:rotate-180" /></summary><div className={solta ? 'pt-1 pb-3' : 'px-4 pt-1 pb-4'}>{children}</div></details>
+export const Dobra = ({ t, s, dir, aberta, solta, children }) => <details open={aberta} className={cx('group', !solta && 'rounded-2xl placa')}><summary className={cx('flex min-h-14 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden', !solta && 'px-4')}><span className="min-w-0 flex-1"><b className="block font-semibold">{t}</b>{s && <span className="block text-sm text-sub">{s}</span>}</span>{dir}<ChevronDown size={20} className="text-sub transition-transform group-open:rotate-180" /></summary><div className={solta ? 'pt-1 pb-3' : 'px-4 pt-1 pb-4'}>{children}</div></details>
 export const Tag = ({ cor, children }) => <span className={cx('shrink-0 rounded-md px-2.5 py-0.5 text-sm font-semibold', cor === 'lar' ? 'bg-lar text-black' : cor === 'branco' ? 'bg-white text-black' : 'bg-card2')}>{children}</span>
 export const Vazio = ({ children, acao }) => <div className="py-6 text-sub"><p className="max-w-prose">{children}</p>{acao && <div className="mt-3">{acao}</div>}</div>
-export const Num = ({ v, t, onClick }) => { const T = onClick ? 'button' : 'div'; return <T onClick={onClick} className="rounded-2xl bg-card p-4 text-left"><span className="block font-tit text-[clamp(25px,8.4vw,36px)] font-extrabold leading-none">{v}</span><span className="text-sm text-sub">{t}</span></T> }
+export const Num = ({ v, t, I, sobe, onClick }) => { const T = onClick ? 'button' : 'div'; return <T onClick={onClick} className={cx('relative rounded-2xl placa p-4 text-left', onClick && 'transition active:scale-[.98]')}>{I && String(v).length < 7 && <span className="absolute top-3 right-3 grid size-8 place-items-center rounded-lg bg-lar/12 text-lar"><I size={17} /></span>}<span className="block font-tit text-[clamp(25px,8.4vw,36px)] font-extrabold leading-none">{v}</span><span className="mt-1 block text-sm leading-snug text-sub">{t}</span>{sobe && <span className="mt-0.5 block text-sm font-semibold text-lar">{sobe}</span>}</T> }
+export const Busca = ({ r, v, set }) => <label className="relative block"><Search size={18} className="absolute top-3.5 left-3.5 text-sub" /><input aria-label={r} placeholder={r} value={v} onChange={e => set(e.target.value)} className="pl-10.5!" /></label>
+// Linha de toque com ícone: os caminhos secundários
+export const Passo = ({ I, t, s, onClick, href }) => { const T = href ? 'a' : 'button'; return <T href={href} onClick={onClick} className="flex min-h-16 w-full items-center gap-3 rounded-2xl placa px-4 py-3 text-left transition active:scale-[.985]"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-lar/12 text-lar"><I size={20} /></span><span className="min-w-0 flex-1"><b className="block font-semibold leading-snug">{t}</b>{s && <span className="block text-sm leading-snug text-sub">{s}</span>}</span><ChevronRight size={20} className="text-sub" /></T> }
 export const Nums = ({ children }) => <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>
 export function Espera({ q, children }) {
-  if (q.d == null) return q.erro ? <Vazio acao={<Botao onClick={q.recarregar}>Tentar de novo</Botao>}>{q.erro}</Vazio> : <div role="status" className="space-y-3"><span className="sr-only">Carregando</span>{[28, 20, 20].map((h, i) => <div key={i} className="animate-pulse rounded-2xl bg-card" style={{ height: h * 4 }} />)}</div>
+  if (q.d == null) return q.erro ? <Vazio acao={<Botao onClick={q.recarregar}>Tentar de novo</Botao>}>{q.erro}</Vazio> : <div role="status" className="space-y-3"><span className="sr-only">Carregando</span>{[28, 20, 20].map((h, i) => <div key={i} className="animate-pulse rounded-2xl placa" style={{ height: h * 4 }} />)}</div>
   return children(q.d)
 }
 export function Campo({ r, dica, children, className, area, ...p }) {
@@ -56,7 +61,7 @@ export function Modal({ titulo, sub, fechar, children, largo, cheio, rodape }) {
     <div ref={topo} {...gesto} className={cx('sticky top-0 z-10 touch-none bg-card px-4 pb-3 sm:pt-4', cheio ? 'pt-[max(12px,env(safe-area-inset-top))]' : 'pt-2')}>{!cheio && <span className="mx-auto mb-2 block h-1.5 w-11 rounded-full bg-linha sm:hidden" />}<div className="flex items-center justify-between gap-3"><div>{sub && <p className="text-sm leading-tight text-sub">{sub}</p>}<h2>{titulo}</h2></div><button onClick={fechar} aria-label="Fechar" className="grid size-11 shrink-0 place-items-center rounded-full bg-card2"><X size={20} /></button></div></div>
     <div className={cx('px-4', rodape ? 'pb-4' : 'pb-[max(24px,env(safe-area-inset-bottom))]')}>{children}</div>{rodape && <div className="sticky bottom-0 z-10 border-t border-card2 bg-card px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">{rodape}</div>}</dialog>
 }
-export const Abas = ({ itens, v, set }) => <div className="sem-barra -mx-4 flex gap-2 overflow-x-auto px-4 py-1" role="tablist">{itens.map(([k, t]) => <button key={k} role="tab" aria-selected={k === v} onClick={() => set(k)} className={cx('min-h-11 shrink-0 rounded-full px-4 font-semibold', k === v ? 'bg-white text-black' : 'bg-card2')}>{t}</button>)}</div>
+export const Abas = ({ itens, v, set }) => <div className="sem-barra -mx-4 flex gap-2 overflow-x-auto px-4 py-1" role="tablist">{itens.map(([k, t]) => <button key={k} role="tab" aria-selected={k === v} onClick={() => set(k)} className={cx('min-h-11 shrink-0 rounded-full px-4 font-semibold', k === v ? 'bg-white text-black' : 'bt-cinza')}>{t}</button>)}</div>
 export const Lista = ({ children }) => <ul className="divide-y divide-card2">{children}</ul>
 export const Item = ({ t, s, dir, onClick, esq, acao }) => { const T = onClick ? 'button' : 'div'; return <li className={acao ? 'flex items-center gap-2' : undefined}><T onClick={onClick} className={cx('flex min-h-14 w-full items-center gap-3 py-3 text-left', onClick && 'active:opacity-60')}>{esq}<span className="min-w-0 flex-1"><b className="block font-semibold wrap-anywhere">{t}</b>{s && <span className="block text-sm text-sub wrap-anywhere">{s}</span>}</span>{dir}</T>{acao}</li> }
 export function Foto({ path, nome, t = 44 }) {
@@ -67,7 +72,7 @@ export function Foto({ path, nome, t = 44 }) {
 // Gráficos
 export function Barras({ d, alt, h = 150 }) {
   const mx = Math.max(...d.map(x => x.n), 1), muitos = d.length > 14
-  return <figure role="img" aria-label={alt + ': ' + d.map(x => (x.nome || x.t) + ' ' + x.n).join(', ')} className="mt-3"><div className={cx('flex items-end', muitos ? 'gap-0.5' : 'gap-2')} style={{ height: h }}>{d.map((x, i) => <div key={i} title={(x.nome || x.t) + ': ' + x.n} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center text-sm font-semibold">{!muitos && x.n > 0 && x.n}<div className={cx('w-full', muitos ? 'rounded-t-sm' : 'rounded-t-md', x.on === false ? 'bg-[#666]' : 'bg-lar')} style={{ height: x.n ? `${Math.max(3, x.n / mx * 82)}%` : 2, opacity: x.n ? 1 : .35 }} /></div>)}</div>
+  return <figure role="img" aria-label={alt + ': ' + d.map(x => (x.nome || x.t) + ' ' + x.n).join(', ')} className="mt-3"><div className={cx('flex items-end', muitos ? 'gap-0.5' : 'gap-2')} style={{ height: h }}>{d.map((x, i) => <div key={i} title={(x.nome || x.t) + ': ' + x.n} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center text-sm font-semibold">{!muitos && x.n > 0 && x.n}<div className={cx('w-full', muitos ? 'rounded-t-sm' : 'rounded-t-md', x.on === false ? 'bg-[#57575b]' : 'bg-linear-to-t from-[#d94e00] to-[#ff7d1f]')} style={{ height: x.n ? `${Math.max(3, x.n / mx * 82)}%` : 2, opacity: x.n ? 1 : .35 }} /></div>)}</div>
     {muitos ? <div className="mt-1 flex justify-between text-sm text-sub"><span>{d[0].t}</span><span>{d[d.length - 1].t}</span></div> : <div className={cx('mt-1 flex text-sub', d.length > 7 ? 'gap-0.5 text-[12px] tracking-tight' : 'gap-2 text-sm')}>{d.map((x, i) => <span key={i} className="min-w-0 flex-1 text-center whitespace-nowrap">{x.t}</span>)}</div>}</figure>
 }
 export function Curva({ d, un, alt }) {
@@ -78,7 +83,7 @@ export function Curva({ d, un, alt }) {
     {d.map((x, i) => <circle key={i} cx={X(i)} cy={Y(x.n)} r={i === u ? 5 : 3} fill={i === u ? '#fff' : '#ff6a00'}><title>{x.t}: {fm(x.n)}</title></circle>)}
     <g fill="#fff" fontSize="13" fontWeight="600"><text x="8" y={Y(v[0]) - 11}>{fm(v[0])}</text><text x="312" y={Y(v[u]) - 11} textAnchor="end">{fm(v[u])}</text></g><g fill="#b9b9b9" fontSize="12"><text x="8" y="126">{d[0].t}</text><text x="312" y="126" textAnchor="end">{d[u].t}</text></g></svg>
 }
-export const Progresso = ({ v, t }) => <div className="h-2.5 overflow-hidden rounded-full bg-card2" role="progressbar" aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={t}><div className="h-full rounded-full bg-lar transition-[width] duration-300" style={{ width: Math.min(100, v * 100) + '%' }} /></div>
+export const Progresso = ({ v, t }) => <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={t}><div className="h-full rounded-full bg-linear-to-r from-[#ff8b3a] to-[#ff5c00] transition-[width] duration-300" style={{ width: Math.min(100, v * 100) + '%' }} /></div>
 // Vídeo do exercício (corpo 3D). O .webp guarda a posição inicial e a final lado a lado.
 const arq = (s, e, sx) => `${pasta(sx)}/${s}.${e}`, slugOk = s => /^[a-z_]+$/.test(s || '')
 const meio = (slug, t, sx) => ({ backgroundImage: `url(${arq(slug, 'webp', sx)})`, backgroundSize: '200% 100%', backgroundPosition: t < .5 ? '0 0' : '100% 0', backgroundColor: '#0b0b0b' })
@@ -90,7 +95,7 @@ function useVideo(nome, liga) {
 }
 export const Movimento = p => { const sx = useContext(Sexo); return slugOk(p.slug) ? <Mov key={sx + p.slug} {...p} /> : null }
 // Os dois lados ficam carregados, um por cima do outro. Na troca, o que está na tela só sai quando o outro já está no mesmo ponto do movimento.
-function Mov({ slug, nome, solto, simples }) {
+function Mov({ slug, nome, solto, simples, baixo }) {
   const sx = useContext(Sexo), A = useRef(), B = useRef(), at = useRef(null), vez = useRef(0), atraso = useRef(.12), [on, setOn] = useState(false), [len, setLen] = useState(false), [viu, setViu] = useState(false), [lado, setLado] = useState(0), [quer, setQuer] = useState(0), [semB, setSemB] = useState(false)
   const sA = useVideo(slug, true), sB = useVideo(slug + '-2', viu && !simples)
   useEffect(() => { const v = A.current; at.current ||= v; v.muted = true; if (sA && !matchMedia('(prefers-reduced-motion:reduce)').matches) v.play().catch(() => {}) }, [sA])
@@ -111,11 +116,11 @@ function Mov({ slug, nome, solto, simples }) {
     if (pa.readyState >= 1) vai(); else pa.addEventListener('loadedmetadata', vai, { once: true })
   }
   const video = (r, src, k, o) => <video ref={r} src={src || undefined} loop muted playsInline preload="auto" onPlaying={e => { e.target.playbackRate = len ? .5 : 1; if (e.target === at.current) { setOn(true); setViu(true) } }} onPause={e => e.target === at.current && setOn(false)} {...o} className={cx('absolute inset-0 size-full object-contain', (!viu || lado !== k) && 'pointer-events-none opacity-0')} />
-  return <div><div className="bg-[#0b0b0b]"><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0, sx)}>
+  return <div><div className="bg-[#0b0b0b]"><div className={cx('lados relative mx-auto aspect-square overflow-hidden bg-cover', simples ? 'w-[min(100%,34dvh)] md:w-full' : baixo ? 'w-[min(100%,40dvh)] lg:w-full' : 'w-[min(100%,45dvh)]')} style={viu ? undefined : meio(slug, 0, sx)}>
     {video(A, sA, 0, { 'aria-label': 'Vídeo do exercício ' + nome + '. Toque para pausar', onClick: alterna })}
     {!simples && viu && video(B, sB, 1, { 'aria-label': 'Vídeo do exercício ' + nome + ', outro lado. Toque para pausar', onClick: alterna, onError: () => { vez.current++; setQuer(0); setSemB(true) } })}
     {viu && !on && <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-16 place-items-center rounded-full bg-black/60"><Play size={28} fill="currentColor" /></span></span>}</div></div>
-    {!simples && <div className={cx('flex min-h-14 items-center gap-2', solto ? 'px-4 lg:px-0' : 'pt-2')}><Frase v={at} slug={slug} />{!semB && <button aria-pressed={!!quer} aria-label="Outro ângulo" disabled={!viu} onClick={troca} className={cx('grid size-11 place-items-center rounded-full', quer ? 'bg-white text-black' : 'bg-card2')}><Rotate3d size={20} /></button>}<button aria-pressed={len} onClick={() => setLen(!len)} className={cx('min-h-11 rounded-full px-3.5 text-sm font-semibold', len ? 'bg-white text-black' : 'bg-card2')}>Devagar</button></div>}</div>
+    {!simples && <div className={cx('flex min-h-14 items-center gap-2', solto ? 'px-4 lg:px-0' : 'pt-2')}><Frase v={at} slug={slug} />{!semB && <button aria-pressed={!!quer} aria-label="Outro ângulo" disabled={!viu} onClick={troca} className={cx('grid size-11 place-items-center rounded-full', quer ? 'bg-white text-black' : 'bt-cinza')}><Rotate3d size={20} /></button>}<button aria-pressed={len} onClick={() => setLen(!len)} className={cx('min-h-11 rounded-full px-3.5 text-sm font-semibold', len ? 'bg-white text-black' : 'bt-cinza')}>Devagar</button></div>}</div>
 }
 // O que fazer agora, junto com o vídeo
 function Frase({ v, slug }) {
@@ -134,4 +139,4 @@ export function Privacidade({ className }) { const [ab, setAb] = useState(false)
 // Escolha entre homem e mulher
 export const EscolheSexo = ({ v, set, r = 'Personagem dos vídeos' }) => <div role="group" aria-label={r} className="grid grid-cols-2 gap-2">{[['f', 'Mulher'], ['m', 'Homem']].map(([k, t]) => <button type="button" key={k} aria-pressed={v === k} onClick={() => set(k)} className={cx('min-h-12 rounded-xl px-4 font-semibold', v === k ? 'bg-white text-black' : 'bg-card2')}>{t}</button>)}</div>
 // Botão principal preso embaixo no celular
-export const Rodape = ({ children }) => <div className="fixed inset-x-0 bottom-0 z-20 border-t border-card2 bg-fundo px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:sticky md:rounded-2xl md:border md:pb-3"><div className="mx-auto max-w-5xl">{children}</div></div>
+export const Rodape = ({ children }) => <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/8 bg-fundo/97 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] md:sticky md:rounded-2xl md:border md:pb-3"><div className="mx-auto max-w-5xl">{children}</div></div>
