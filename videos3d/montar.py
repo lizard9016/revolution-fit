@@ -17,24 +17,27 @@ def seta(c, T, P, k, volta, alfa):
     g = math.atan2(p[1] - a[1], p[0] - a[0]) if a else math.atan2(Q[2][1] - Q[0][1], Q[2][0] - Q[0][0])
     c.save(); c.translate(*p); c.rotate(g); c.move_to(20 * u, 0); c.line_to(-9 * u, 15 * u); c.line_to(-9 * u, -15 * u); c.close_path(); c.fill(); c.restore()
 def livre(S, M):
-    """Leva cada seta para o espaço vazio mais perto. M: máscaras (altura, largura) de onde há corpo ou aparelho"""
+    """Leva cada seta para o espaço vazio mais perto. M: máscaras (altura, largura) de onde há corpo ou aparelho.
+    Sem lugar para o tamanho inteiro, a seta encolhe; se nem assim uma das duas couber, fica só a outra."""
     if not S: return S
     n = 168; W = np.zeros((n, n), np.float32)
     for m in M: W = np.maximum(W, np.asarray(Image.fromarray(m * 255).resize((n, n), Image.BOX), np.float32) / 255)
-    W = np.asarray(Image.fromarray((W > .1).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9)), np.float32) / 255; g = np.arange(-.44, .441, .01); fora = []
-    C = []
-    for P in S:
-        Q = [P[0]]
-        for a, b in zip(P, P[1:]):
-            for k in range(1, 4): Q.append([a[j] + (b[j] - a[j]) * k / 3 for j in (0, 1)])
-        d = [P[-1][j] - P[-2][j] for j in (0, 1)]; l = math.hypot(*d) or 1; Q.append([P[-1][j] + d[j] / l * .03 for j in (0, 1)]); Q = np.array(Q)
-        X = Q[:, 0][:, None, None] + g[None, None, :]; Y = Q[:, 1][:, None, None] + g[None, :, None]
-        borda = np.clip(.045 - X, 0, 1) + np.clip(X - .955, 0, 1) + np.clip(.045 - Y, 0, 1) + np.clip(Y - .955, 0, 1)
-        X, Y = np.broadcast_arrays(X, Y); w = W[np.clip((Y * n).astype(int), 0, n - 1), np.clip((X * n).astype(int), 0, n - 1)]
-        C.append(w.mean(0) * 2.2 + (borda.max(0) > 0) * 9 + borda.max(0) * 50 + np.hypot(g[None, :], g[:, None]) + (np.maximum(0, np.abs(g[None, :]) - .1) * 12 if len(S) > 1 else 0))
-    i = int(np.argmin(sum(c.min(1) for c in C))) # duas setas ficam na mesma altura
-    for P, c in zip(S, C): j = int(np.argmin(c[i])); fora.append([[x + float(g[j]), y + float(g[i])] for x, y in P])
-    return fora
+    W = np.asarray(Image.fromarray((W > .1).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(9)), np.float32) / 255; g = np.arange(-.44, .441, .01)
+    def acha(S, e): # e: tamanho da seta
+        C, R = [], []
+        for P in S:
+            P = np.array(P); P = P.mean(0) + (P - P.mean(0)) * e; d = P[-1] - P[-2]
+            Q = np.concatenate([P[:1]] + [P[i] + (P[i + 1] - P[i]) * np.array([[1], [2], [3]]) / 3 for i in range(len(P) - 1)] + [P[-1:] + d / (np.hypot(*d) or 1) * .03])
+            X = Q[:, 0][:, None, None] + g[None, None, :]; Y = Q[:, 1][:, None, None] + g[None, :, None]
+            borda = np.clip(.045 - X, 0, 1) + np.clip(X - .955, 0, 1) + np.clip(.045 - Y, 0, 1) + np.clip(Y - .955, 0, 1)
+            X, Y = np.broadcast_arrays(X, Y); w = W[np.clip((Y * n).astype(int), 0, n - 1), np.clip((X * n).astype(int), 0, n - 1)].mean(0)
+            C.append(w * 4 + (borda.max(0) > 0) * 9 + borda.max(0) * 50 + np.hypot(g[None, :], g[:, None]) + (np.maximum(0, np.abs(g[None, :]) - .1) * 12 if len(S) > 1 else 0)); R.append((P, w))
+        i = int(np.argmin(sum(c.min(1) for c in C))); fora, custo, tapa = [], 0, 0 # duas setas ficam na mesma altura
+        for (P, w), c in zip(R, C): j = int(np.argmin(c[i])); fora.append((P + [g[j], g[i]]).tolist()); custo += c[i, j] / len(S); tapa = max(tapa, float(w[i, j]))
+        return custo + (1 - e) * .5, tapa, fora
+    T = [1, .8, .62, .48]; m = min((acha(S, e) for e in T), key=lambda r: r[0])
+    if len(S) > 1 and m[1] > .06: m = min((acha([P], e) for P in S for e in T), key=lambda r: r[0])
+    livre.tapa = m[1]; return m[2]
 def com_seta(buf, T, S, k, volta, alfa):
     if not S: return buf
     a = np.empty((T, T, 4), np.uint8); a[..., 0:3] = np.frombuffer(buf, np.uint8).reshape(T, T, 3)[..., ::-1]; a[..., 3] = 255

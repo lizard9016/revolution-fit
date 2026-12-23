@@ -17,7 +17,7 @@ def leva(a, b): # menor giro que leva a em b
 class Corpo:
     def __init__(o, arq=None):
         o.fe = os.environ.get('SEXO') == 'f'; arq = arq or f"/tmp/v4/corpo{'-f' if o.fe else ''}.npz"
-        z = np.load(arq, allow_pickle=True); o.P = z['P'].astype(float); o.F = z['F']; o.We = z['We']; o.BO = [str(b) for b in z['BO']]; o.J = {k: np.array(v) for k, v in json.loads(str(z['J'])).items()}; o.z = {k: z[k] for k in ('ber', 'fai', 'ten', 'cab')}; o.chao = float(z['chao']); o.mus = z['mus']; o.fib = z['fib']; o.HC = z['HC']
+        z = np.load(arq, allow_pickle=True); o.P = z['P'].astype(float); o.F = z['F']; o.We = z['We']; o.BO = [str(b) for b in z['BO']]; o.J = {k: np.array(v) for k, v in json.loads(str(z['J'])).items()}; o.z = {k: z[k] for k in ('ber', 'fai', 'ten', 'cab')}; o.chao = float(z['chao']); o.mus = z['mus']; o.fib = z['fib']; o.HC = z['HC']; o.pegas = {}
         for k in o.J: o.J[k] = o.J[k] - [0, o.chao, 0]
         o.P[:, 1] -= o.chao; n = len(o.P); F = o.F; o.prep_sub()
         E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 3]], F[:, [3, 0]]]); E = E[E[:, 0] != E[:, 1]]; E = np.unique(np.sort(E, 1), axis=0); A = sp.coo_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (n, n)).tocsr()
@@ -65,8 +65,27 @@ class Corpo:
             Q, K, A = h('upperleg01.' + g), h('lowerleg01.' + g), h('foot.' + g); t = J[f'toe2-3.{g}.t'] - A; t[1] = 0
             r[s] = dict(C=h('clavicle.' + g), S=S, E=E, W=W, a=nm(E - S), af=nm(orto(nm(W - E), nm(E - S))), b=nm(W - E), d=d, n=n, x=nm(orto(orto(x, d), n)), sg=np.sign(np.cross(d, n) @ x), Q=Q, K=K, A=A, t=nm(K - Q), lf=nm(orto(np.array([1., 0, 0]), nm(K - Q))), c=nm(A - K), fd=nm(t), g=g, palma=(M - W))
         o.km = np.linalg.norm(r[0]['palma']) / 11.904; r['HC'] = o.HC - [0, o.chao, 0]; r['pesc'] = h('neck01')
-    def pose(o, c, plana, slug, t):
+    def pega(o, s, raio): # fecha cada dedo até encostar na barra: ângulos dos dedos e pontos do polegar, no eixo da mão (d, n, x)
+        k = (s, round(raio, 2))
+        if k in o.pegas: return o.pegas[k]
+        q = o.r[s]; g = q['g']; B = np.stack([q['d'], q['n'], q['x']]); W = q['W']; loc = lambda b, e='h': B @ (o.J[f'{b}.{g}.{e}'] - W); km = o.km; C = np.array([9.3 * km, raio + 1.55 * km]); F = {}
+        for j in range(2, 6):
+            P = [loc(f'finger{j}-{i + 1}') for i in range(3)] + [loc(f'finger{j}-3', 't')]; p = P[0][:2].copy(); a = 0; L = []
+            for i in range(3):
+                v = (P[i + 1] - P[i])[:2]; R = raio + [.85, .78, .66][i] * km; best = 0
+                for t in range(0, [92, 112, 76][i]):
+                    th = np.radians(a + t); w = np.array([v[0] * np.cos(th) - v[1] * np.sin(th), v[0] * np.sin(th) + v[1] * np.cos(th)]); u = np.clip((C - p) @ w / (w @ w), .12 if i else .3, 1); d = np.linalg.norm(p + w * u - C)
+                    if d < R: break
+                    best = t
+                L.append(best); a += best; th = np.radians(a); p = p + np.array([v[0] * np.cos(th) - v[1] * np.sin(th), v[0] * np.sin(th) + v[1] * np.cos(th)])
+            F[j] = L
+        x2 = loc('finger2-1')[2]; x3 = loc('finger3-1')[2]; c3 = lambda a, R, x: np.array([C[0] - R * np.cos(np.radians(a)), C[1] + R * np.sin(np.radians(a)), x]); al = [c3(-18, raio + 1.5 * km, x2 - (x3 - x2) * .55), c3(42, raio + 1.25 * km, x2 - (x3 - x2) * .1), c3(108, raio + 1.75 * km, x2 + (x3 - x2) * .75)]
+        P = [loc('finger1-1'), loc('finger1-2'), loc('finger1-3'), loc('finger1-3', 't')]; ls = [np.linalg.norm(P[i + 1] - P[i]) for i in range(3)]; pt = P[0]; T = []
+        for i in range(3): v = nm(al[i] - pt); T.append(v @ B); pt = pt + v * ls[i]
+        o.pegas[k] = (F, T, C); return o.pegas[k]
+    def pose(o, c, plana, slug, t, maos=None, raio=1.4):
         """c: 29 pontos de cena.mjs. Devolve os pontos do corpo já na pose."""
+        maos = maos or ((1, 1) if plana else (0, 0)) # 0 pegada, 1 aberta no chão, 2 solta, 3 palma embaixo do halter
         r = o.r; P, u, f, hc, hu = c[:5]; z = nm(np.cross(f, u)); z = z if z[2] > 0 or abs(z[2]) < .5 else -z; M = {}
         R = np.stack([f, u, np.cross(f, u)], 1) # frente, cima, direita (x, y, z do repouso)
         if np.linalg.det(R) < 0: R[:, 2] *= -1
@@ -84,8 +103,8 @@ class Corpo:
             if b.startswith('neck'): k = {'neck01': .25, 'neck02': .5, 'neck03': .8}[b]; M[b] = ((1 - k) * A1[0] + k * Hd[0], (1 - k) * A1[1] + k * Hd[1])
         for s in (0, 1):
             q = r[s]; g = q['g']; S, E, H, af, gx, gn, gd = (c[i + s] for i in (5, 7, 9, 11, 23, 25, 27)); a = nm(E - S); b0 = nm(H - E); sobe = max(0, a @ u)
-            Sj = S - u * 3.2 * (1 - sobe) + a * 1.5 * sobe - (nm(S - c[6 - s]) * 1.6 if o.fe else 0); Ej = E - a * 2.2; d = nm(gd); n = nm(orto(gn, d)); aberta = plana
-            Wj = H + np.array([0, 2.2, 0]) - d * 1 if aberta and not slug.startswith('abdominal') else H - d * o.km * 8 - n * o.km * 2.4
+            Sj = S - u * 3.2 * (1 - sobe) + a * 1.5 * sobe - (nm(S - c[6 - s]) * 1.6 if o.fe else 0); Ej = E - a * 2.2; d = nm(gd); n = nm(orto(gn, d)); mm = int(maos[s]); aberta = mm == 1; PG = o.pega(s, raio) if mm == 0 else None
+            Wj = H + np.array([0, 2.2, 0]) - d * 1 if aberta and not slug.startswith('abdominal') else H - d * PG[2][0] - n * PG[2][1] if mm == 0 else H - d * o.km * 8 - n * o.km * (2.5 if mm == 3 else .4)
             if slug.startswith('abdominal'): Wj = H - d * 5 - n * 1.5
             a, b = nm(Ej - Sj), nm(Wj - Ej); af = nm(orto(af, a)); C = pe(A1, q['C']); s0 = pe(A1, q['S']) - C; s1 = Sj - C; Rc = leva(s0, s1) @ X0; k = np.linalg.norm(s1) / np.linalg.norm(Rc @ (q['S'] - q['C'])); M['clavicle.' + g] = M['shoulder01.' + g] = tr(Rc * k, q['C'], C)
             def osso(p0, p1, a0, f0, q0, q1, f1): # leva um osso inteiro, com o comprimento certo
@@ -98,13 +117,12 @@ class Corpo:
             HA = tr(Hm, q['W'], Wj); M['wrist.' + g] = HA
             for k2 in range(1, 5): M[f'metacarpal{k2}.{g}'] = HA
             for j in range(1, 6): # dedos: fecham em volta da pegada ou ficam abertos
-                ang = ([0, 0, 0] if aberta else [58, 62, 42]) if j > 1 else ([0, 0, 0] if aberta else [0, 28, 34]); Rk = np.eye(3); pt = o.J[f'finger{j}-1.{g}.h']; ant = pt
-                alvo_ = [(.55, .75, -.25), (.35, .80, .45), (.0, .50, .85)]
+                ang = [0, 0, 0] if aberta or j == 1 else PG[0][j] if mm == 0 else [6, 10, 8] if mm == 3 else [10 + 4 * j, 14 + 4 * j, 10 + 2 * j]; v0 = o.J[f'finger{j}-2.{g}.h'] - o.J[f'finger{j}-1.{g}.h']; Rk = leva(orto(v0, q['n']), orto(orto(v0, q['n']), q['x']) + orto(v0, q['n']) * (.0 if mm == 0 else .5)) if j > 1 and mm != 1 else np.eye(3); pt = o.J[f'finger{j}-1.{g}.h']; ant = pt
                 for i in range(3):
                     p0 = o.J[f'finger{j}-{i + 1}.{g}.h']; pt = pt + Rk @ (p0 - ant); ant = p0
                     ex = np.cross(q['d'], q['n']) if j > 1 else np.cross(q['d'], q['n']) * .5 + q['d'] * q['sg'] * -1
                     if j == 1:
-                        if not aberta: v0 = (o.J[f'finger1-{i + 2}.{g}.h'] if i < 2 else o.J[f'finger1-3.{g}.t']) - p0; al = alvo_[i]; Rk = leva(v0, q['d'] * al[0] + q['n'] * al[1] + q['x'] * al[2])
+                        if mm == 0: v0 = (o.J[f'finger1-{i + 2}.{g}.h'] if i < 2 else o.J[f'finger1-3.{g}.t']) - p0; Rk = leva(v0, PG[1][i])
                     else: Rk = gira(ex, np.radians(ang[i])) @ Rk
                     M[f'finger{j}-{i + 1}.{g}'] = (Hm @ Rk, HA[1] + Hm @ (pt - Rk @ p0))
             Q, K, A, T, lf = (c[i + s] for i in (13, 15, 17, 19, 21)); Qj = Q + u * 3 + (Q - P - u * ((Q - P) @ u)) * .3; tt = nm(K - Qj); lf = nm(orto(lf, tt)); fd = nm(T - A); dn = nm(orto(A - K, fd)) if abs(nm(A - K) @ fd) < .93 else nm(orto(np.array([0, -1., 0]), fd)); 
@@ -160,6 +178,7 @@ def pecas(E, fase=0):
             r = d[0]; L = np.linalg.norm(b - a)
             if L < 1e-3: continue
             g = np.linspace(0, np.pi / 2, 6); p = [(-r * np.cos(x), max(r * np.sin(x), 1e-3)) for x in g] + [(L + r * np.sin(x), max(r * np.cos(x), 1e-3)) for x in g]; seg = 14 if r < 1 else 28; mm = 6 if m == 0 and r > 1.75 else m; poe(*torno(a, b, p, seg), mm, (a, nm(b - a)))
+        elif t == 3: r = d[0]; g = np.linspace(0, np.pi, 26); poe(*torno(a, a + np.array([0, 1., 0]), [(-r * np.cos(x), max(r * np.sin(x), 1e-3)) for x in g], 44), m)
         elif t == 1:
             L = np.linalg.norm(b - a); r = d[0]
             if r > 8 and m in (1, 3): # anilha: aro alto, miolo rebaixado e furo de metal
@@ -193,12 +212,12 @@ def encosta(co, E, X, slug): # leva os estofados até o corpo, para ninguém flu
                     if abs(q @ w[5:8]) < w[11] + 1 and abs(q @ w[8:11]) < w[12] + 1.5 and abs(q @ z) < w[13] + 1: e[j:j + 3] += v; break
     return E
 def prepara(co, Q, slug): # acerta os estofados pela pose em que o corpo mais encosta
-    q = Q[-1] if slug == 'elevacao_pelvica' else Q[0]; encosta(co, q[2], co.pose(q[1], int(q[0][11]), slug, q[0][10]), slug)
+    q = Q[-1] if slug == 'elevacao_pelvica' else Q[0]; encosta(co, q[2], co.pose(q[1], int(q[0][11]), slug, q[0][10], (q[0][14], q[0][15]), q[0][12] or 1.4), slug)
 def ler(arq): # quadros de cena.mjs
     b = np.fromfile(arq, 'f4').astype(float); i = 0; Q = []
     while i < len(b): h = b[i:i + 16]; c = b[i + 16:i + 103].reshape(29, 3); ne = int(h[9]); E = b[i + 103:i + 103 + 14 * ne].reshape(ne, 14); Q.append((h, c, E)); i += 103 + 14 * ne
     return Q
-def pega(c, E, slug): # na barra fixa a mão vai até a barra
+def ate_barra(c, E, slug): # na barra fixa a mão vai até a barra
     if slug != 'barra_fixa': return c
     c = c.copy()
     for i in (9, 10):
@@ -208,7 +227,7 @@ def pega(c, E, slug): # na barra fixa a mão vai até a barra
         v = min(L, key=np.linalg.norm); c[i] += v; c[i - 2] += v * .5
     return c
 def desenha(co, q, slug, T, cam=None, tempo=None):
-    h, c, E = q; c = pega(c, E, slug); X = co.pose(c, int(h[11]), slug, h[10] if tempo is None else tempo); E = encosta(co, E, X, slug)
+    h, c, E = q; c = ate_barra(c, E, slug); X = co.pose(c, int(h[11]), slug, h[10] if tempo is None else tempo, (h[14], h[15]), h[12] or 1.4); E = encosta(co, E, X, slug)
     mk, au = int(h[8]), int(h[13]); pr = np.zeros(len(X)); se = np.zeros(len(X)); fi = np.zeros(len(X))
     for k in range(14):
         if mk >> k & 1:
