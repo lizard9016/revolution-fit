@@ -697,6 +697,24 @@ begin
     'frequencia', (select coalesce(jsonb_agg(x), '[]') from (select al.nome, al.ativo, coalesce(pa.n, 0) n, ul.d ultimo from al left join pa on pa.aluno_id = al.id left join ul on ul.aluno_id = al.id order by 3 desc, 1) x)));
 end $$;
 
+-- Planilha com tudo, só para o dono: um treino por linha já resumido, um período por vez, e a evolução de carga de cada aluno
+create or replace function planilha_treinos(p_de date, p_ate date) returns json language plpgsql stable security definer set search_path = public set timezone = 'America/Sao_Paulo' as $$
+declare ac uuid := app.academia();
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono baixa a planilha.'; end if;
+  return (select coalesce(json_agg(json_build_array(t.data, t.aluno_id, t.ficha_nome, greatest(1, round(extract(epoch from t.finalizado_em - t.iniciado_em) / 60)), t.esforco, e.x, t.comentario) order by t.data, t.finalizado_em), '[]')
+    from treinos t join perfis p on p.id = t.aluno_id left join lateral (select string_agg(nome || ' ' || series || 'x' || repeticoes || coalesce(', ' || replace(trim_scale(carga)::text, '.', ',') || ' kg', ''), '; ') x from treino_exercicios where treino_id = t.id) e on true
+    where p.academia_id = ac and t.data between p_de and p_ate);
+end $$;
+create or replace function planilha_cargas() returns json language plpgsql stable security definer set search_path = public as $$
+declare ac uuid := app.academia();
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono baixa a planilha.'; end if;
+  return (select coalesce(json_agg(json_build_array(aluno_id, nome, n, primeira, ultima, maior, quando) order by nome), '[]') from (
+    select t.aluno_id, e.nome, count(*) n, (array_agg(e.carga order by t.finalizado_em))[1] primeira, (array_agg(e.carga order by t.finalizado_em desc))[1] ultima, max(e.carga) maior, max(t.data) quando
+    from treino_exercicios e join treinos t on t.id = e.treino_id join perfis p on p.id = t.aluno_id where p.academia_id = ac and e.carga > 0 group by 1, 2) x);
+end $$;
+
 -- Avisos com o aplicativo fechado: o banco chama a função "avisar" (supabase/functions/avisar), que entrega em cada aparelho.
 alter table app.config add column if not exists aviso_url text, add column if not exists aviso_chave text, add column if not exists push_publica text, add column if not exists push_secreta jsonb;
 update app.config set aviso_chave = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where aviso_chave is null;
@@ -787,8 +805,8 @@ revoke all on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) from pu
 grant execute on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) to service_role;
 revoke all on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) from public, anon;
 grant execute on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) to authenticated;
-revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) from public, anon;
-grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) to authenticated;
+revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date), planilha_treinos(date,date), planilha_cargas() from public, anon;
+grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date), planilha_treinos(date,date), planilha_cargas() to authenticated;
 
 do $$ declare t text; begin
   foreach t in array array['notificacoes','mensagens','pedidos'] loop

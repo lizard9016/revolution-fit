@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { CalendarCheck, Check as Check2, ChevronLeft, ChevronRight, CircleCheck, CircleDollarSign, Flame, TriangleAlert, UserPlus, Users, Wallet } from 'lucide-react'
-import { brl, contato, csv, dias, dBR, dec, DIA, DIAS, dt, falha, haDias, hoje, ir, maisDias, maisMeses, mes1, MES, mesBR, num, ok, PLANO, reduzir, sb, sem, situacao, subir, sugere, todos, useDados, zapCom } from './lib'
+import { CalendarCheck, Check as Check2, ChevronLeft, ChevronRight, CircleCheck, CircleDollarSign, FileSpreadsheet, Flame, TriangleAlert, UserPlus, Users, Wallet } from 'lucide-react'
+import { brl, contato, csv, DEMO, dias, dBR, dec, DIA, DIAS, dt, falha, guardar, haDias, hoje, ir, ler, maisDias, maisMeses, mes1, MES, mesBR, num, ok, PLANO, reduzir, sb, sem, situacao, subir, sugere, todos, useDados, zapCom } from './lib'
 import { Abas, Acao, Barras, Botao, Busca, Campo, Card, Check, cx, Elo, Espera, Form, Foto, Item, Lista, Modal, Num, Nums, Tag, useApp, Vazio } from './ui'
 import { Enviar, Instalar } from './comum'
 import { Convite, FormAluno, parado } from './personal'
 import { CriarAcesso } from './acesso'
+import { montaPlanilha } from './planilha'
+import { entregaArquivo, NATIVO } from './nativo'
 
 const rel = (a, b) => ok(sb.rpc('relatorio', { p_de: a, p_ate: b }))
 const Graf = ({ d }) => <div className="grid gap-4 md:grid-cols-2"><Card><h2>Frequência por dia</h2>{d.treinos ? <Barras d={d.por_dia.map(x => ({ t: dBR(x.d).slice(0, 5), n: x.n }))} alt="Treinos por dia" /> : <Vazio>Nenhum treino concluído neste período.</Vazio>}</Card>
@@ -17,6 +19,20 @@ function Comeco({ d, ac }) {
   const L = [['Colocar telefone e chave Pix', 'O aluno usa para pagar e mandar o comprovante', !!ac.telefone && !!ac.pix, 'academia'], ['Cadastrar um personal', 'Ele monta os treinos dos alunos', d.personais > 0, 'usuarios/personais'], ['Cadastrar os alunos', 'Você cadastra, ou eles pedem para entrar pelo aplicativo', d.alunos > 0, 'usuarios'], ['Montar o primeiro treino', 'Abra o aluno e toque em Montar treino', d.fichas > 0 || d.treinos > 0, 'usuarios']], n = L.filter(x => x[2]).length
   return n === L.length ? null : <Card><h2>Comece por aqui</h2><p className="text-sm text-sub">{n} de {L.length} prontos</p><Lista>{L.map(([t, s, ok1, para]) => <Item key={t} esq={<span className={cx('grid size-9 shrink-0 place-items-center rounded-full border-2', ok1 ? 'border-lar bg-lar text-black' : 'border-linha')}>{ok1 && <Check2 size={18} strokeWidth={3} aria-label="Pronto" />}</span>} t={t} s={ok1 ? 'Pronto' : s} onClick={ok1 ? undefined : () => ir(para)} dir={!ok1 && <ChevronRight className="text-sub" />} />)}</Lista></Card>
 }
+// Cópia de tudo: um toque baixa a planilha com o que o dono pode ver
+const COPIA = 'rf-planilha'
+function Copia() {
+  const { eu } = useApp(), [pronta, setPronta] = useState(null), [monta, setMonta] = useState(false), [u, setU] = useState(() => ler(COPIA)), n = dias(u)
+  const faz = async () => {
+    if (DEMO && !NATIVO) throw falha('Na versão de teste o download não funciona. No site ele baixa a planilha.')
+    let p = pronta; if (!p) { setMonta(true); try { p = await montaPlanilha(eu) } finally { setMonta(false) } }
+    // O iPhone só abre a folha de salvar logo depois do toque: se a planilha demorou, pede mais um
+    try { if (await entregaArquivo(p.nome, p.blob, 'Planilha da academia')) { guardar(COPIA, hoje()); setU(hoje()) } setPronta(null) } catch (e) { if (e.name !== 'NotAllowedError') throw e; setPronta(p) }
+  }
+  return <Card><h2 className="flex items-center gap-2"><FileSpreadsheet size={22} className="text-lar" />Cópia de tudo</h2><p className="mt-1 text-sub">Alunos, pagamentos, despesas, fichas, treinos e avaliações num arquivo de Excel.</p>
+    <Acao tipo="lar" className="mt-3 w-full md:w-auto" faz={faz}>{monta ? 'Montando a planilha...' : pronta ? 'Pronta. Toque para salvar' : 'Baixar planilha'}</Acao>
+    <p className="mt-2 text-sm text-sub">{u ? `Última cópia neste aparelho: ${n <= 0 ? 'hoje' : n === 1 ? 'ontem' : `há ${n} dias`}.` : 'Você ainda não baixou neste aparelho.'}{u && n > 7 && ' Já dá para baixar outra.'}</p></Card>
+}
 export function Painel() {
   const { eu } = useApp(), q = useDados(async () => { const [d, R, P, A] = await Promise.all([rel(maisDias(hoje(), -29), hoje()), ok(sb.rpc('resumo_alunos')), todos(() => sb.from('pagamentos').select('aluno_id,mes,meses').gte('mes', maisMeses(mes1(), -14)).order('id')), todos(() => sb.from('alunos').select('*').order('id'))]); return { d, R, P, A } })
   return <><h1>Olá, {eu.nome.split(' ')[0]}</h1><Espera q={q}>{({ d, R, P, A }) => {
@@ -28,6 +44,7 @@ export function Painel() {
       {(M.pago + M.atrasado + M.aberto > 0) && <button onClick={() => ir('financeiro')} className="block w-full rounded-2xl placa p-4 text-left transition active:scale-[.985]"><span className="flex items-center justify-between gap-3"><b className="font-tit text-2xl font-extrabold">Mensalidades</b><span className="flex items-center gap-1 text-sm text-sub">{M.v > 0 ? <>A receber <b className="font-semibold text-white">{brl(M.v)}</b></> : 'Tudo em dia'}<ChevronRight size={18} /></span></span><span className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>{[['pago', 'bg-white'], ['aberto', 'bg-white/30'], ['atrasado', 'bg-lar']].map(([k, c]) => M[k] > 0 && <span key={k} className={c} style={{ flex: M[k] }} />)}</span><span className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">{[['pago', 'bg-white', 'em dia'], ['aberto', 'bg-white/30', 'a vencer'], ['atrasado', 'bg-lar', M.atrasado === 1 ? 'atrasado' : 'atrasados']].map(([k, c, t]) => <span key={k} className="flex items-center gap-1.5"><span className={cx('size-2.5 rounded-full', c)} /><b className="font-semibold">{M[k]}</b> <span className="text-sub">{t}</span></span>)}</span></button>}</>}
     {(risco.length > 0 || niver.length > 0) && <div className="grid gap-4 md:grid-cols-2">{risco.length > 0 && <Card><h2>Podem desistir</h2><p className="text-sm text-sub">Sumiram do treino ou estão com a mensalidade atrasada. Uma mensagem hoje ajuda a segurar.</p><Lista>{risco.slice(0, 6).map(({ r, s, u, sumiu }) => <Item key={r.id} esq={<Foto nome={r.nome} />} t={r.nome} s={[sumiu ? `sem treinar há ${u} dias` : u == null ? 'nunca treinou' : null, s.k === 'atrasado' && s.t.toLowerCase()].filter(Boolean).join(', ')} onClick={() => ir('aluno/' + r.id)} acao={<Zap tel={r.telefone} texto={`Oi, ${n1(r)}! Aqui é da ${eu.academia.nome}. Sentimos sua falta por aqui. Está tudo bem? Se precisar ajustar o treino ou o horário, me chame.`}>Chamar</Zap>} />)}</Lista></Card>}
       {niver.length > 0 && <Card><h2>Aniversários</h2><Lista>{niver.map(({ r, f }) => <Item key={r.id} esq={<Foto nome={r.nome} />} t={r.nome} s={f === 0 ? 'Hoje' : f === 1 ? 'Amanhã' : `Em ${f} dias`} acao={f === 0 && <Zap tel={r.telefone} texto={`Feliz aniversário, ${n1(r)}! Toda a equipe da ${eu.academia.nome} deseja um ótimo dia para você.`}>Parabenizar</Zap>} />)}</Lista></Card>}</div>}
+    {d.alunos > 0 && <Copia />}
     {d.treinos > 0 && <Graf d={d} />}
     {d.alunos > 0 && <Card><h2>Outros números</h2><dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">{[[d.personais, d.personais === 1 ? 'personal' : 'personais'], [d.fichas, 'treinos cadastrados'], [d.treinaram ? dec(Math.round(d.treinos / d.treinaram * 10) / 10) : 0, 'treinos por aluno no mês'], [d.treinos ? Math.max(1, d.minutos) + ' min' : 0, 'duração média']].map(([v, t]) => <div key={t}><dd className="font-tit text-2xl leading-none font-extrabold">{v}</dd><dt className="mt-1 text-sm text-sub">{t}</dt></div>)}</dl></Card>}</> }}</Espera></>
 }

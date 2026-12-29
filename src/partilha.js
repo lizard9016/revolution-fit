@@ -1,6 +1,6 @@
 // Cartão "Tá pago": a imagem do treino feito, para mandar no WhatsApp ou postar
 import { camadas, lados, lugar } from './corpo'
-import { compartilhaImagem } from './nativo'
+import { entregaArquivo } from './nativo'
 const img = s => new Promise((r, x) => { const i = new Image(); i.onload = () => r(i); i.onerror = x; i.src = s })
 export async function desenhaCartao({ academia, logo, treino, data, w, itens, sexo }) {
   const L = 1080, A = 1350, c = Object.assign(document.createElement('canvas'), { width: L, height: A }), g = c.getContext('2d'); await Promise.all(['800 200px "Barlow Condensed"', '600 40px Barlow'].map(f => document.fonts.load(f)))
@@ -15,4 +15,4 @@ export async function desenhaCartao({ academia, logo, treino, data, w, itens, se
   itens.forEach(([n, t], i) => { const y = 910 + i * 130; g.fillStyle = '#fff'; g.font = '800 104px "Barlow Condensed"'; g.fillText(n, 60, y); const m = g.measureText(n).width; g.fillStyle = '#b9b9b9'; g.font = '400 38px Barlow'; g.fillText(t, 60 + m + 20, y) })
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92))
 }
-export const compartilhaTreino = async d => compartilhaImagem('treino-ta-pago.jpg', await desenhaCartao(d), 'Tá pago!')
+export const compartilhaTreino = async d => entregaArquivo('treino-ta-pago.jpg', await desenhaCartao(d), 'Tá pago!')

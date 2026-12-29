@@ -19,6 +19,7 @@ const X3 = {
   puxada_frente: { az: 152, v: { a: { ...sent, h3: [4, 186.5, 40] }, b: { t: -98, h3: [8, 134, 40] } }, fl: 26, pd: 1, eq: 'puxador' },
   barra_fixa: { az: 154, v: { a: { h: [160, 148.5], t: -88, leg: [68, 166], h3: [2, 188, 34] }, b: { h: [154, 106], t: -94 } }, fl: 24, pd: 1, eq: 'barra' },
   remada_curvada: { az: 122, gz: 24, fl: 14, el: 16 }, remada_baixa: { az: 128, gz: 6.5, fl: 5, el: 14, eq: 'remada' }, remada_unilateral: { az: 112, fl: 3, gz: 22, el: 18, bz: -13, st: 12 },
+  remada_cavalinho: { az: 118, gz: 7, fl: 9, el: 15, st: 17, eq: 'cavalinho' }, rosca_inclinada: { az: 52, gz: 27, fl: 3, el: 8, dbz: 1, st: 20 }, pullover_polia: { az: 116, gz: [8, 20], fl: 6, el: 8, eq: 'corda', alto: 200, bx: 118 },
   desenvolvimento: { az: 26, v: { a: { ...sent, h3: [4, 136, 43] }, b: { h3: [2, 191.5, 20] } }, fl: 40, pd: 1, dbz: 1, eq: 'cadeira' },
   elevacao_lateral: { az: 24, v: { a: { h: [160, 118], t: -89, foot: [160, 206], h3: [6, 92, 27] }, b: { h3: [7, 150, 78] } }, fl: 6 },
   elevacao_frontal: { az: 40, gz: 15, dbz: 1 },
@@ -43,6 +44,7 @@ const pesoD = (mid, ar) => nm(ad(mu(nm(su(mid, mu(ad(ar[0][0], ar[1][0]), .5))),
 const sua = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x) }, SINAL = {}, REFT = { crossover: 1 } // o lado da palma é decidido uma vez por exercício, para a mão não virar no meio
 const eixoX = (S, a, g) => { const u = nm(su(a[0], S)), b = nm(su(a[1], a[0])), n = nm(mu(orto(u, b), -1)), w = cr(b, n), p = 50 * G; return nm(ad(mu(n, Math.cos(p)), mu(w, -g * Math.sin(p)))) } // pegador do crossover: acompanha o antebraço, para o punho não torcer
 const eixoN = b => nm([-b[1], b[0], 0]), eixoC = b => nm(ad(mu(nm(orto([.15, 1, 0], b)), .75), [.04, .25, 0]))
+const PIVO = [-112, 9, 0] // onde o braço da remada cavalinho gira
 export function quadro3(slug, t, tc, cru) {
   if (!cru && !SINAL[slug]) { const r = REFT[slug] ?? 0, q = quadro3(slug, r, r, 1).c; SINAL[slug] = [0, 1].map(k => dt(cr(q[23 + k], q[27 + k]), q[25 + k]) < 0 ? -1 : 1) }
   const s = ANIM[slug], x = X3[slug], o = x.v ? x.v.fn ? x.v.fn(t) : pose(x.v, t) : pose(s, s.fn ? tc : t), z = [0, 0, 1]
@@ -115,7 +117,14 @@ export function quadro3(slug, t, tc, cru) {
   if (x.eq === 'polia') { const pd = slug === 'pulldown', bx = pd ? 116 : 76, q = pilha([bx, 0, 0], [0, 0, 1], t, 44, 212), a = [bx - 28, 200, 0]; viga([bx - 18, 208, 0], [bx - 26, 206, 0], 2); polia(a, [0, 0, 1]); cap(a, mid, .6); const L = H[0][2] + 8; cap([mid[0], mid[1], -L], [mid[0], mid[1], L], 1.45); cil([mid[0], mid[1], -1.6], [mid[0], mid[1], 1.6], 2.4, 1) }
   if (x.eq === 'remada') { const bx = 116, q = pilha([bx, 0, 0], [0, 0, 1], t, 40, 120), a = [bx - 26, 74, 0], j = [mid[0] + 15, mid[1] + (a[1] - mid[1]) * .15, 0]; viga([bx - 18, 74, 0], [bx - 26, 74, 0], 2); polia(a, [0, 0, 1]); cap(a, j, .6); for (const h of H) { punho(h, [.12, 1, 0], 1.6, 6); for (const s2 of [1, -1]) cap(ad(h, [s2 * .7, s2 * 5.4, 0]), j, .8, 0) }
     box([-44, 33, 0], [1, 0, 0], CZ, [30, 4.6, 15], 2); viga([-44, 40, 0], [-44, 2, 0], 3); viga([-66, 3, 0], [bx - 20, 3, 0], 3); for (const g of [1, -1]) box([pe[0].A[0] + 10.4, pe[0].A[1] + 8, g * 10], [1, .15, 0], [-.15, 1, 0], [1.6, 15, 8], 1); viga([pe[0].A[0] + 10, pe[0].A[1] + 6, 0], [pe[0].A[0] + 16, 4, 0], 2.4); cap([pe[0].A[0] + 9, pe[0].A[1] + 6, -14], [pe[0].A[0] + 9, pe[0].A[1] + 6, 14], 1.8, 6) }
-  if (x.eq === 'corda') { const bx = 104, q = pilha([bx, 0, 0], [0, 0, 1], t, 38, 200), a = [bx - 26, 172, 0], j = [mid[0] + 13, mid[1] + 1, 0]; viga([bx - 18, 174, 0], [bx - 26, 172, 0], 2); polia(a, [0, 0, 1]); cap(a, j, .6); cil(ad(j, [-1, 0, 0]), ad(j, [2, 0, 0]), 1.8, 0); H.forEach((h, k) => { const e = eixoC(nm(su(h, ar[k][0]))); cap(j, ad(h, mu(e, 5)), 1.35, 1); cap(ad(h, mu(e, 5)), ad(h, mu(e, -6)), 1.35, 1); cap(ad(h, mu(e, -6)), ad(h, mu(e, -8.5)), 2.4, 1) }) }
+  if (x.eq === 'corda') { const bx = x.bx ?? 104, ay = x.alto ?? 172, q = pilha([bx, 0, 0], [0, 0, 1], t, 38, ay > 180 ? 212 : 200), a = [bx - 26, ay, 0], j = x.alto ? ad(mid, mu(nm(su(a, mid)), 14)) : [mid[0] + 13, mid[1] + 1, 0]; viga([bx - 18, ay + (x.alto ? 7 : 2), 0], [bx - 26, ay + (x.alto ? 5 : 0), 0], 2); polia(a, [0, 0, 1]); cap(a, j, .6); cil(ad(j, [-1, 0, 0]), ad(j, [2, 0, 0]), 1.8, 0); H.forEach((h, k) => { const e = eixoC(nm(su(h, ar[k][0]))); cap(j, ad(h, mu(e, 5)), 1.35, 1); cap(ad(h, mu(e, 5)), ad(h, mu(e, -6)), 1.35, 1); cap(ad(h, mu(e, -6)), ad(h, mu(e, -8.5)), 2.4, 1) }) }
+  if (x.eq === 'cavalinho') { // braço preso atrás, entre as pernas, com o pegador em V e as anilhas na ponta
+    const c = PIVO, d = nm(su(mid, c)), v = [-d[1], d[0], 0], em = (k, a = 0, l = 0) => ad(ad(ad(c, mu(d, k)), mu(v, a)), [0, 0, l]), L = ln(su(mid, c))
+    viga(em(-6), em(L + 14), 2.3, 6); cap(em(L + 14), em(L + 54), 1.9, 0); cil(em(L + 29), em(L + 31), 4.4, 0); cil(em(L + 31.5), em(L + 36), 13, 1); cil(em(L + 36.6), em(L + 41), 13, 3); cil(em(L + 41.6), em(L + 44), 3.2, 0)
+    cil([c[0], c[1], -6.5], [c[0], c[1], 6.5], 3.6, 0); for (const g of [1, -1]) viga([c[0], 0, g * 5.4], [c[0], c[1] + 3, g * 5.4], 2.2)
+    for (const h of H) { punho(h, d, 1.7, 7.5); cap(ad(h, mu(d, 7.5)), em(L + 13), 1.4, 0) }
+    viga([c[0] - 8, 2.4, 0], [56, 2.4, 0], 2.8); viga([c[0], 2.4, -26], [c[0], 2.4, 26], 2.8); viga([54, 2.4, -26], [54, 2.4, 26], 2.8); for (const g of [1, -1]) box([pe[0].A[0] + 5, .9, g * 18], [1, 0, 0], CZ, [21, .9, 11], 1)
+  }
   if (x.eq === 'paralelas') for (const g of [1, -1]) { cap([-34, 95, g * 25], [34, 95, g * 25], 1.8, 1); viga([-28, 95, g * 27], [-32, 2, g * 32], 2.2); viga([28, 95, g * 27], [32, 2, g * 32], 2.2); viga([-44, 2, g * 32], [44, 2, g * 32], 2.4) }
   if (x.eq === 'paralelas') viga([-40, 2, -32], [-40, 2, 32], 2.4)
   if (x.eq2 === 'joelho') { const c = mu(ad(pe[0].K, pe[1].K), .5), py = c[1] + 14.4; box([c[0] - 4, py, 0], [1, 0, 0], [0, 1, 0], [8, 4, 20]); punho([mid[0], mid[1], 0], [0, 0, 1], 1.5, 22); for (const g of [1, -1]) { cap([mid[0], mid[1], g * 22], [c[0] - 4, py - 2, g * 22], 1.5, 6); viga([c[0] - 4, py - 2, g * 22], [68, 40, g * 22], 2) ; cap([68, 40, g * 22], [68, 40, g * 25], 1.8, 0) } viga([68, 40, -22], [68, 40, 22], 2.4); viga([68, 42, 0], [68, 2, 0], 3.4); viga([68, 3, 0], [-24, 3, 0], 3); const ya = py - 2 + (42 - py) * (48 - c[0]) / (72 - c[0]); for (const g of [1, -1]) viga([44, ya, g * 22], [44, py + 10 + (40 - py) * .55, g * 22], 1.7); cap([44, py + 10 + (40 - py) * .55, -23], [44, py + 10 + (40 - py) * .55, 23], 1.6); for (const g of [1, -1]) cil([44, py + 10 + (40 - py) * .55, g * 9], [44, py + 10 + (40 - py) * .55, g * 14], 14, g > 0 ? 3 : 1) }
@@ -159,6 +168,7 @@ export function quadro3(slug, t, tc, cru) {
     else if (x.eq === 'paralelas') { X = [1, 0, 0]; D = nm([0, -.72, g * .69]); N = nm([0, -.69, -g * .72]) }
     else if (x.eq === 'cross') segura(eixoX(S[k], a, g), mu(dentro, -1))
     else if (x.eq === 'voador' || x.eq === 'inverso' || x.eq === 'remada') segura([x.eq === 'remada' ? .12 : 0, 1, 0], x.eq === 'remada' ? [0, 0, -g] : [1, 0, -g])
+    else if (x.eq === 'cavalinho') segura(su(mid, PIVO), [0, 0, -g])
     else if (x.eq === 'corda') segura(eixoC(b), [.2, 0, -g])
     else if (slug === 'eliptico') segura(su([a[1][0] * .4 + 34, 34, g * 18], a[1]), [.2, 0, -g])
     else if (slug === 'leg_press') segura([.25, 1, 0], [0, 0, -g])
@@ -166,7 +176,7 @@ export function quadro3(slug, t, tc, cru) {
     else if (x.dbp) segura(orto([.2, 1, 0], b), dentro)
     else if (slug === 'esteira') segura(orto([.1, 1, 0], b), [0, 0, -g])
     else if (tem('db') && !x.dbz && slug !== 'agachamento_sumo' || x.rol || slug.startsWith('cadeira')) segura(slug === 'elevacao_lateral' ? orto([1, 0, 0], b) : [1, 0, 0], [0, -.2, -g])
-    else { segura([0, 0, g], front); if (dt(N, front) * (['rosca_direta', 'rosca_scott'].includes(slug) ? 1 : -1) < 0) N = mu(N, -1) }
+    else { segura([0, 0, g], front); if (dt(N, front) * (['rosca_direta', 'rosca_scott', 'rosca_inclinada'].includes(slug) ? 1 : -1) < 0) N = mu(N, -1) }
     if (!cru && m === 0 && x.eq !== 'paralelas') N = mu(nm(cr(X, D)), SINAL[slug][k])
     gx.push(X); gn.push(N); gd.push(D); modo.push(m) })
   c.push(...gx, ...gn, ...gd)
@@ -179,7 +189,7 @@ export const sv = x => x * x * x * (x * (6 * x - 15) + 10) * .45 + (1 - Math.cos
 export const POSES = Array.from({ length: 49 }, (_, i) => sv(i / 48))
 export function ordem(slug) { const q = [], n = (k, v) => { for (let i = 0; i < k; i++) q.push(v) }; if (DESCE.includes(slug)) { for (let i = 0; i < 48; i++) q.push(i); n(6, 48); for (let i = 46; i >= 0; i -= 2) q.push(i); n(12, 0) } else { for (let i = 0; i < 48; i += 2) q.push(i); n(8, 48); for (let i = 47; i >= 0; i--) q.push(i); n(10, 0) } return q }
 // segundo ângulo: quase sempre o lado oposto; nestes, de lado, para o banco não esconder o movimento
-const AZ2 = { rosca_direta: 20, rosca_martelo: 20, rosca_scott: 24, encolhimento: 102, crossover: 66, panturrilha: 92, remada_baixa: 84, pulldown: 84, remada_curvada: 164, stiff: 80, levantamento_terra: 78, triceps_testa: 90, desenvolvimento: 80, face_pull: 94, gluteo_coice: 112, infra: 102, elevacao_frontal: 92, triceps_polia: 118, remada_alta: 100, supino_reto: 96, supino_halteres: 96, supino_inclinado: 92, supino_inclinado_smith: 6, pullover: 98, flexao: 88, leg_press: 112, prancha: 100, abdominal: 92, abdominal_bicicleta: 92, escalador: 92, lombar: 86, cadeira_extensora: 92, cadeira_flexora: 92, mesa_flexora: 86, elevacao_pelvica: 98, remada_unilateral: 84, triceps_coice: 82, crucifixo: 62, panturrilha_sentado: 98, cadeira_abdutora: 4, cadeira_adutora: 40 }
+const AZ2 = { remada_cavalinho: 76, rosca_inclinada: 92, pullover_polia: 82, rosca_direta: 20, rosca_martelo: 20, rosca_scott: 24, encolhimento: 102, crossover: 66, panturrilha: 92, remada_baixa: 84, pulldown: 84, remada_curvada: 164, stiff: 80, levantamento_terra: 78, triceps_testa: 90, desenvolvimento: 80, face_pull: 94, gluteo_coice: 112, infra: 102, elevacao_frontal: 92, triceps_polia: 118, remada_alta: 100, supino_reto: 96, supino_halteres: 96, supino_inclinado: 92, supino_inclinado_smith: 6, pullover: 98, flexao: 88, leg_press: 112, prancha: 100, abdominal: 92, abdominal_bicicleta: 92, escalador: 92, lombar: 86, cadeira_extensora: 92, cadeira_flexora: 92, mesa_flexora: 86, elevacao_pelvica: 98, remada_unilateral: 84, triceps_coice: 82, crucifixo: 62, panturrilha_sentado: 98, cadeira_abdutora: 4, cadeira_adutora: 40 }
 // quantos músculos da lista são os principais (os outros aparecem mais claros); sem nada aqui, só o primeiro
 const DUPLO = { agachamento: 2, leg_press: 2, afundo: 2, bulgaro: 2, stiff: 2, levantamento_terra: 2, agachamento_sumo: 3, crucifixo_inverso: 2, face_pull: 2, remada_alta: 2, esteira: 2, bicicleta: 2, eliptico: 2, polichinelo: 3, escalador: 2 }
 // Seta do movimento: segue a mão, o pé, o joelho... do lado de fora do corpo. r: folga em volta da peça

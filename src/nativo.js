@@ -37,10 +37,14 @@ export async function guardaArquivo(nome, texto) {
   const { uri } = await Filesystem.writeFile({ path: nome, data: texto, directory: Directory.Cache, encoding: Encoding.UTF8 })
   await Share.share({ title: nome, files: [uri] }).catch(e => { if (!/cancel/i.test(e?.message || '')) throw e })
 }
-export async function compartilhaImagem(nome, blob, titulo) {
-  if (NATIVO) { const b = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob) }), { uri } = await Filesystem.writeFile({ path: nome, data: b, directory: Directory.Cache }); return Share.share({ title: titulo, files: [uri] }).catch(e => { if (!/cancel/i.test(e?.message || '')) throw e }) }
-  const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: titulo }).catch(e => { if (e.name !== 'AbortError') throw e })
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+// Entrega um arquivo pronto (imagem ou planilha): folha de compartilhar no celular, download no computador. Devolve false se a pessoa desistir
+export async function entregaArquivo(nome, blob, titulo) {
+  if (NATIVO) {
+    const data = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob) }), { uri } = await Filesystem.writeFile({ path: nome, data, directory: Directory.Cache })
+    return Share.share({ title: titulo, files: [uri] }).then(() => true, e => { if (/cancel/i.test(e?.message || '')) return false; throw e })
+  }
+  const f = new File([blob], nome, { type: blob.type }); if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f], title: titulo }).then(() => true, e => { if (e.name === 'AbortError') return false; throw e })
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true
 }
 // Botão voltar do Android: fecha a janela aberta, volta uma tela ou sai
 export function botaoVoltar(volta) {

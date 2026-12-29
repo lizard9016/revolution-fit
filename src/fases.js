@@ -14,9 +14,11 @@ paralelas d|Desça até 90 graus|Empurre
 puxada_frente|Puxe até o peito|Suba devagar
 barra_fixa|Suba o queixo até a barra|Desça devagar
 remada_curvada|Puxe até o umbigo|Desça devagar
+remada_cavalinho|Puxe até a barriga|Desça devagar
 remada_baixa|Puxe até a cintura|Volte devagar
 remada_unilateral|Puxe ao lado do corpo|Desça devagar
 pulldown|Puxe até as coxas|Suba devagar
+pullover_polia|Puxe até as coxas|Volte devagar
 pullover d|Leve para trás da cabeça|Volte
 desenvolvimento|Empurre para cima|Desça devagar
 elevacao_lateral|Suba até os ombros|Desça devagar
@@ -27,6 +29,7 @@ remada_alta|Suba até o peito|Desça devagar
 encolhimento|Suba os ombros|Desça devagar
 rosca_direta|Suba a barra|Desça devagar
 rosca_scott|Suba a barra|Desça devagar
+rosca_inclinada|Suba os halteres|Desça devagar
 rosca_martelo|Suba um braço|Suba o outro
 agachamento d|Desça, quadril para trás|Empurre o chão
 agachamento_sumo d|Desça com o tronco reto|Suba, aperte o glúteo

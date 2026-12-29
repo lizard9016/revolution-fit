@@ -697,6 +697,24 @@ begin
     'frequencia', (select coalesce(jsonb_agg(x), '[]') from (select al.nome, al.ativo, coalesce(pa.n, 0) n, ul.d ultimo from al left join pa on pa.aluno_id = al.id left join ul on ul.aluno_id = al.id order by 3 desc, 1) x)));
 end $$;
 
+-- Planilha com tudo, só para o dono: um treino por linha já resumido, um período por vez, e a evolução de carga de cada aluno
+create or replace function planilha_treinos(p_de date, p_ate date) returns json language plpgsql stable security definer set search_path = public set timezone = 'America/Sao_Paulo' as $$
+declare ac uuid := app.academia();
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono baixa a planilha.'; end if;
+  return (select coalesce(json_agg(json_build_array(t.data, t.aluno_id, t.ficha_nome, greatest(1, round(extract(epoch from t.finalizado_em - t.iniciado_em) / 60)), t.esforco, e.x, t.comentario) order by t.data, t.finalizado_em), '[]')
+    from treinos t join perfis p on p.id = t.aluno_id left join lateral (select string_agg(nome || ' ' || series || 'x' || repeticoes || coalesce(', ' || replace(trim_scale(carga)::text, '.', ',') || ' kg', ''), '; ') x from treino_exercicios where treino_id = t.id) e on true
+    where p.academia_id = ac and t.data between p_de and p_ate);
+end $$;
+create or replace function planilha_cargas() returns json language plpgsql stable security definer set search_path = public as $$
+declare ac uuid := app.academia();
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono baixa a planilha.'; end if;
+  return (select coalesce(json_agg(json_build_array(aluno_id, nome, n, primeira, ultima, maior, quando) order by nome), '[]') from (
+    select t.aluno_id, e.nome, count(*) n, (array_agg(e.carga order by t.finalizado_em))[1] primeira, (array_agg(e.carga order by t.finalizado_em desc))[1] ultima, max(e.carga) maior, max(t.data) quando
+    from treino_exercicios e join treinos t on t.id = e.treino_id join perfis p on p.id = t.aluno_id where p.academia_id = ac and e.carga > 0 group by 1, 2) x);
+end $$;
+
 -- Avisos com o aplicativo fechado: o banco chama a função "avisar" (supabase/functions/avisar), que entrega em cada aparelho.
 alter table app.config add column if not exists aviso_url text, add column if not exists aviso_chave text, add column if not exists push_publica text, add column if not exists push_secreta jsonb;
 update app.config set aviso_chave = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where aviso_chave is null;
@@ -787,8 +805,8 @@ revoke all on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) from pu
 grant execute on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) to service_role;
 revoke all on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) from public, anon;
 grant execute on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) to authenticated;
-revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) from public, anon;
-grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) to authenticated;
+revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date), planilha_treinos(date,date), planilha_cargas() from public, anon;
+grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date), planilha_treinos(date,date), planilha_cargas() to authenticated;
 
 do $$ declare t text; begin
   foreach t in array array['notificacoes','mensagens','pedidos'] loop
@@ -824,7 +842,7 @@ revoke all on function app.orfao(text) from public; grant execute on function ap
 create policy rf_fotos_dono on storage.objects for all to authenticated using (bucket_id = 'fotos' and app.orfao(name)) with check (false);
 create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil');
 
--- 8. BIBLIOTECA DE EXERCÍCIOS (55, igual para todas as academias)
+-- 8. BIBLIOTECA DE EXERCÍCIOS (58, igual para todas as academias)
 insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes, cuidados) values
   ('supino_reto', 'Supino reto com barra', 'Peito', 'Banco reto e barra', 'Peito, tríceps, ombro', array['Deite com os pés firmes no chão e segure a barra um pouco além dos ombros','Desça a barra devagar até a linha do peito','Empurre para cima até quase estender os braços'], array['Peça ajuda de alguém em cargas altas','Não bata a barra no peito']),
   ('supino_inclinado', 'Supino inclinado com halteres', 'Peito', 'Banco inclinado e halteres', 'Peito superior, ombro', array['Ajuste o banco entre 30 e 45 graus','Desça os halteres ao lado do peito','Suba aproximando os halteres sem bater um no outro'], array['Mantenha as costas apoiadas no banco','Não deixe os punhos dobrarem para trás']),
@@ -838,6 +856,7 @@ insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes
   ('puxada_frente', 'Puxada na frente', 'Costas', 'Polia alta', 'Costas, bíceps', array['Segure a barra aberta e prenda as coxas no apoio','Puxe a barra até a parte alta do peito','Suba devagar até alongar as costas'], array['Não puxe atrás da nuca','Evite balançar o tronco']),
   ('barra_fixa', 'Barra fixa', 'Costas', 'Barra fixa', 'Costas, bíceps', array['Pendure-se com as mãos além dos ombros','Suba até o queixo passar da barra','Desça controlando'], array['Não se solte de uma vez na descida','Use elástico ou máquina assistida se precisar']),
   ('remada_curvada', 'Remada curvada', 'Costas', 'Barra', 'Costas, bíceps', array['Incline o tronco com os joelhos levemente dobrados','Puxe a barra em direção ao umbigo','Desça até estender os braços'], array['Mantenha a coluna reta o tempo todo','Reduza a carga se sentir a lombar']),
+  ('remada_cavalinho', 'Remada cavalinho', 'Costas', 'Barra T e pegador em V', 'Costas, bíceps', array['Fique com um pé de cada lado da barra, joelhos dobrados e tronco inclinado','Puxe o pegador até a barriga, juntando as escápulas','Desça devagar até estender os braços'], array['Mantenha a coluna reta o tempo todo','Não suba o tronco para ajudar a puxar']),
   ('remada_baixa', 'Remada baixa', 'Costas', 'Polia baixa', 'Costas, bíceps', array['Sente com os pés apoiados e o tronco ereto','Puxe o cabo até a cintura, juntando as escápulas','Volte estendendo os braços'], array['Não balance o corpo','Não arredonde as costas na volta']),
   ('remada_unilateral', 'Remada unilateral com halter', 'Costas', 'Banco e halter', 'Costas, bíceps', array['Apoie um joelho e uma mão no banco','Puxe o halter ao lado do corpo','Desça até estender o braço'], array['Mantenha as costas retas','Não gire o tronco']),
   ('desenvolvimento', 'Desenvolvimento com halteres', 'Ombros', 'Banco com encosto e halteres', 'Ombro, tríceps', array['Sente com as costas apoiadas e halteres na altura das orelhas','Empurre para cima','Desça devagar'], array['Não arqueie a lombar','Não bata os halteres no alto']),
@@ -848,6 +867,7 @@ insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes
   ('rosca_direta', 'Rosca direta', 'Bíceps', 'Barra', 'Bíceps', array['Segure a barra com as palmas para a frente','Suba dobrando os cotovelos','Desça até quase estender'], array['Mantenha os cotovelos junto ao corpo','Não use o balanço das costas']),
   ('rosca_martelo', 'Rosca martelo', 'Bíceps', 'Halteres', 'Bíceps, antebraço', array['Segure os halteres com as palmas viradas uma para a outra','Suba um braço por vez','Desça controlando'], array['Não gire o punho','Mantenha o tronco parado']),
   ('rosca_scott', 'Rosca Scott', 'Bíceps', 'Banco Scott e barra', 'Bíceps', array['Apoie a parte de trás dos braços no banco','Suba a barra até perto dos ombros','Desça devagar'], array['Não estique o cotovelo com força no fim','Não tire os braços do apoio']),
+  ('rosca_inclinada', 'Rosca no banco inclinado', 'Bíceps', 'Banco inclinado e halteres', 'Bíceps', array['Encoste as costas no banco inclinado e deixe os braços soltos ao lado, palmas para a frente','Suba os halteres dobrando só os cotovelos','Desça devagar até quase estender'], array['Não leve os cotovelos para a frente','Comece com menos peso do que na rosca direta']),
   ('agachamento', 'Agachamento livre', 'Pernas', 'Barra e suporte', 'Quadríceps, glúteo', array['Apoie a barra no trapézio, com os pés na largura dos ombros','Desça levando o quadril para trás e para baixo','Suba empurrando o chão'], array['Joelhos seguem a direção dos pés','Mantenha a coluna firme e use as travas do suporte']),
   ('leg_press', 'Leg press 45 graus', 'Pernas', 'Leg press', 'Quadríceps, glúteo', array['Apoie bem as costas e os pés na plataforma','Desça até os joelhos dobrarem cerca de 90 graus','Empurre sem travar os joelhos'], array['Não tire o quadril do banco','Só solte a trava com os pés firmes']),
   ('cadeira_extensora', 'Cadeira extensora', 'Pernas', 'Cadeira extensora', 'Quadríceps', array['Ajuste o encosto e o rolo acima dos pés','Estenda as pernas','Desça devagar'], array['Não chute o peso','Reduza a carga se sentir o joelho']),
@@ -869,6 +889,7 @@ insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes
   ('paralelas', 'Mergulho nas paralelas', 'Tríceps', 'Barras paralelas', 'Tríceps, peito', array['Apoie-se nas barras com os braços estendidos','Desça dobrando os cotovelos até cerca de 90 graus','Empurre e volte ao alto'], array['Não desça além do confortável para o ombro','Use a máquina assistida se precisar']),
   ('triceps_coice', 'Tríceps coice', 'Tríceps', 'Halteres', 'Tríceps', array['Incline o tronco e leve os cotovelos para junto do corpo','Estenda os braços para trás','Volte devagar'], array['Só o antebraço se move','Mantenha as costas retas']),
   ('pulldown', 'Pulldown com braços estendidos', 'Costas', 'Polia alta', 'Costas', array['Segure a barra com os braços quase estendidos','Puxe em arco até as coxas','Suba controlando'], array['Não dobre os cotovelos para compensar','Mantenha o tronco parado']),
+  ('pullover_polia', 'Pullover na polia', 'Costas', 'Polia alta e corda', 'Costas', array['Segure a corda, dê um passo para trás e incline o tronco com os braços à frente da cabeça','Puxe em arco até o lado das coxas, levantando o tronco','Volte devagar até sentir as costas alongarem'], array['Mantenha os cotovelos só levemente dobrados','Não arredonde as costas']),
   ('face_pull', 'Face pull', 'Ombros', 'Polia alta e corda', 'Ombro posterior, trapézio', array['Segure a corda na altura do rosto','Puxe em direção ao rosto abrindo os cotovelos','Volte devagar'], array['Use carga leve','Não jogue o corpo para trás']),
   ('remada_alta', 'Remada alta', 'Ombros', 'Barra', 'Ombro, trapézio', array['Segure a barra à frente das coxas','Suba a barra rente ao corpo, com os cotovelos à frente das mãos','Desça devagar'], array['Não passe da linha do peito','Troque o exercício se sentir dor no ombro']),
   ('agachamento_sumo', 'Agachamento sumô com halter', 'Pernas', 'Halter', 'Parte interna da coxa, glúteo, quadríceps', array['Abra bem os pés, com as pontas para fora','Desça segurando o halter entre as pernas','Suba apertando o glúteo'], array['Joelhos seguem a direção dos pés','Mantenha o tronco ereto']),
