@@ -27,6 +27,9 @@ create table if not exists perfis (
   criado_em timestamptz not null default now()
 );
 create unique index if not exists perfis_email on perfis (email);
+-- Quem não tem e-mail entra com usuário e senha. Por baixo é uma conta com um endereço ".invalid", que nunca recebe mensagem.
+-- senha_ate: a senha ainda é a provisória, criada pelo dono, e só vale até esta data. Enquanto isso a conta não vê nada.
+alter table perfis add column if not exists usuario text unique check (usuario ~ '^[a-z0-9]+([._-][a-z0-9]+)*$' and length(usuario) between 3 and 40), add column if not exists senha_ate timestamptz;
 create index if not exists perfis_academia on perfis (academia_id, papel);
 create table if not exists personais (
   id uuid primary key references perfis on delete cascade,
@@ -242,15 +245,15 @@ create table if not exists app.config (unico boolean primary key default true ch
 insert into app.config default values on conflict do nothing;
 
 -- 2. QUEM SOU EU -----------------------------------------------------------
--- Conta desativada não encontra perfil nenhum, então perde todo o acesso na hora.
+-- Conta desativada, ou ainda com a senha provisória, não encontra perfil nenhum: fica sem acesso a nada.
 create or replace function app.eu() returns perfis language sql stable security definer set search_path = public as
-$$ select p from perfis p where p.user_id = auth.uid() and p.ativo $$;
+$$ select p from perfis p where p.user_id = auth.uid() and p.ativo and p.senha_ate is null $$;
 create or replace function app.id() returns uuid language sql stable security definer set search_path = public as
-$$ select id from perfis where user_id = auth.uid() and ativo $$;
+$$ select id from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
 create or replace function app.academia() returns uuid language sql stable security definer set search_path = public as
-$$ select academia_id from perfis where user_id = auth.uid() and ativo $$;
+$$ select academia_id from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
 create or replace function app.papel() returns text language sql stable security definer set search_path = public as
-$$ select papel from perfis where user_id = auth.uid() and ativo $$;
+$$ select papel from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
 create or replace function app.esperando() returns boolean language sql stable security definer set search_path = public as
 $$ select exists (select 1 from pedidos where user_id = auth.uid() and not recusado) $$;
 -- Dono da mesma academia ou o personal responsável.
@@ -369,8 +372,8 @@ create or replace function app.trava_perfil() returns trigger language plpgsql s
 begin
   if current_user <> 'authenticated' then return new; end if;
   if (new.id, new.academia_id, new.papel, new.criado_em) is distinct from (old.id, old.academia_id, old.papel, old.criado_em)
-     or new.user_id is distinct from old.user_id then raise exception 'Este campo não pode ser alterado.'; end if;
-  if new.email <> old.email and (old.user_id is not null or app.papel() = 'aluno') then
+     or (new.user_id, new.usuario, new.senha_ate) is distinct from (old.user_id, old.usuario, old.senha_ate) then raise exception 'Este campo não pode ser alterado.'; end if;
+  if new.email <> old.email and (old.user_id is not null or old.usuario is not null or app.papel() = 'aluno') then
     raise exception 'O e-mail não muda depois do primeiro acesso.'; end if;
   if new.ativo <> old.ativo then
     if app.papel() <> 'dono' then raise exception 'Só o dono ativa ou desativa contas.'; end if;
@@ -467,6 +470,7 @@ begin
   end if;
   if p.id is null then return null; end if;
   if not p.ativo then return jsonb_build_object('inativo', true); end if;
+  if p.senha_ate is not null then return jsonb_build_object('provisoria', true, 'vencida', p.senha_ate < now(), 'nome', p.nome, 'usuario', p.usuario); end if;
   return to_jsonb(p) || jsonb_build_object('academia', (select to_jsonb(a) from academias a where a.id = p.academia_id),
     'personal', (select to_jsonb(x) from personais x where x.id = p.id), 'aluno', (select to_jsonb(x) from alunos x where x.id = p.id),
     'meu_personal', (select jsonb_build_object('id', y.id, 'nome', y.nome, 'telefone', y.telefone) from alunos x join perfis y on y.id = x.personal_id where x.id = p.id));
@@ -484,14 +488,21 @@ begin
   insert into perfis (academia_id, user_id, papel, nome, email) values (a, auth.uid(), 'dono', trim(p_nome), e);
 end $$;
 
-create or replace function cadastrar(p jsonb) returns uuid language plpgsql security definer set search_path = public set timezone = 'America/Sao_Paulo' as $$
-declare n uuid; dono boolean := app.papel() = 'dono'; pp text := p->>'papel';
+create or replace function app.usuario_livre(u text, de uuid) returns void language plpgsql stable set search_path = public as $$
 begin
-  if app.id() is null or pp is null or pp not in ('aluno','personal') or not (dono or (pp = 'aluno' and app.papel() = 'personal' and app.pode('cadastrar'))) then
+  if u is null or u !~ '^[a-z0-9]+([._-][a-z0-9]+)*$' or length(u) not between 3 and 40 then raise exception 'No usuário, use só letras sem acento, números e ponto. Exemplo: ana.silva'; end if;
+  if exists (select 1 from perfis where usuario = u and id is distinct from de) then raise exception 'Já existe alguém com o usuário %. Escolha outro.', u; end if;
+end $$;
+create or replace function cadastrar(p jsonb) returns uuid language plpgsql security definer set search_path = public set timezone = 'America/Sao_Paulo' as $$
+declare n uuid; dono boolean := app.papel() = 'dono'; pp text := p->>'papel'; u text := nullif(lower(trim(p->>'usuario')), ''); e text := nullif(lower(trim(p->>'email')), '');
+begin
+  if app.id() is null or pp is null or pp not in ('aluno','personal','dono') or not (dono or (pp = 'aluno' and app.papel() = 'personal' and app.pode('cadastrar'))) then
     raise exception 'Você não tem permissão para cadastrar.'; end if;
-  if exists (select 1 from perfis where email = lower(trim(p->>'email'))) then raise exception 'Este e-mail já tem cadastro.'; end if;
-  insert into perfis (academia_id, papel, nome, email, telefone, endereco)
-    values (app.academia(), pp, trim(p->>'nome'), lower(trim(p->>'email')), coalesce(p->>'telefone',''), coalesce(p->>'endereco','')) returning id into n;
+  if e is not null then u := null; elsif pp = 'aluno' or u is null then raise exception 'Escreva o e-mail.'; else perform app.usuario_livre(u, null); e := u || '@usuario.invalid'; end if;
+  if exists (select 1 from perfis where email = e) then raise exception 'Este e-mail já tem cadastro.'; end if;
+  insert into perfis (academia_id, papel, nome, email, usuario, telefone, endereco)
+    values (app.academia(), pp, trim(p->>'nome'), e, u, coalesce(p->>'telefone',''), coalesce(p->>'endereco','')) returning id into n;
+  if pp = 'dono' then return n; end if;
   if pp = 'personal' then
     insert into personais (id, cref, especialidade, pode_cadastrar, pode_avisar) values (n, coalesce(p->>'cref',''), coalesce(p->>'especialidade',''),
       coalesce((p->>'pode_cadastrar')::boolean, true), coalesce((p->>'pode_avisar')::boolean, true));
@@ -502,6 +513,63 @@ begin
       case when dono then coalesce((p->>'dia_vencimento')::int, 5) else 5 end, dono and coalesce((p->>'biometria')::boolean, false));
   end if;
   return n;
+end $$;
+
+-- Acesso com usuário e senha provisória, para dono e personal. A função "acesso" (supabase/functions/acesso) cria a conta:
+-- primeiro pergunta ao banco, com a identidade de quem pediu, se pode; depois avisa que ligou.
+create or replace function preparar_acesso(p_id uuid, p_usuario text) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p perfis; u text := lower(trim(p_usuario));
+begin
+  if app.papel() is distinct from 'dono' then raise exception 'Só o dono cria acesso com usuário e senha.'; end if;
+  select * into p from perfis where id = p_id and academia_id = app.academia() and papel <> 'aluno';
+  if p.id is null then raise exception 'Só dá para criar este acesso para dono ou personal.'; end if;
+  if p.id = app.id() then raise exception 'A sua própria senha você troca no Perfil.'; end if;
+  if not p.ativo then raise exception 'Reative a conta primeiro.'; end if;
+  if p.user_id is not null and p.usuario is null then raise exception 'Esta pessoa já entra com o e-mail dela. Se esqueceu a senha, ela mesma cria outra em Esqueci a senha.'; end if;
+  if p.user_id is not null then u := p.usuario; end if; -- quem já entrou com um usuário fica com ele e só ganha outra senha
+  perform app.usuario_livre(u, p.id);
+  return jsonb_build_object('usuario', u, 'email', u || '@usuario.invalid', 'conta', coalesce(p.user_id, (select id from auth.users where email = u || '@usuario.invalid')));
+end $$;
+create or replace function ligar_acesso(p_id uuid, p_usuario text, p_conta uuid) returns void language plpgsql security definer set search_path = public as $$
+begin
+  update perfis set user_id = p_conta, usuario = p_usuario, email = p_usuario || '@usuario.invalid', senha_ate = now() + interval '7 days' where id = p_id and papel <> 'aluno';
+  if not found then raise exception 'Cadastro não encontrado.'; end if;
+end $$;
+-- A pessoa troca a provisória pela senha dela
+create or replace function conta_provisoria() returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p perfis;
+begin
+  select * into p from perfis where user_id = auth.uid() and ativo and senha_ate is not null;
+  if p.id is null then raise exception 'Esta conta não está com senha provisória.'; end if;
+  if p.senha_ate < now() then raise exception 'A senha provisória venceu. Peça outra para a academia.'; end if;
+  return jsonb_build_object('conta', p.user_id, 'email', p.email);
+end $$;
+create or replace function senha_propria(p_conta uuid) returns void language sql security definer set search_path = public as $$ update perfis set senha_ate = null where user_id = p_conta $$;
+-- A pessoa troca o usuário pelo Gmail: pega um código com a conta antiga, entra com o Google e entrega o código com a conta nova
+create table if not exists app.trocas (perfil_id uuid primary key references perfis on delete cascade, codigo text not null unique, ate timestamptz not null);
+create or replace function pedir_troca() returns uuid language plpgsql security definer set search_path = public as $$
+declare p perfis; c uuid := gen_random_uuid();
+begin
+  select * into p from perfis where user_id = auth.uid() and ativo;
+  if p.usuario is null then raise exception 'Sua conta já entra com o e-mail.'; end if;
+  if p.senha_ate < now() then raise exception 'A senha provisória venceu. Peça outra para a academia.'; end if;
+  insert into app.trocas values (p.id, encode(sha256(convert_to(c::text, 'utf8')), 'hex'), now() + interval '20 minutes') on conflict (perfil_id) do update set codigo = excluded.codigo, ate = excluded.ate;
+  return c;
+end $$;
+create or replace function concluir_troca(p_codigo uuid) returns void language plpgsql security definer set search_path = public as $$
+declare t app.trocas; p perfis; u record;
+begin
+  delete from app.trocas where codigo = encode(sha256(convert_to(p_codigo::text, 'utf8')), 'hex') returning * into t;
+  if t.perfil_id is null or t.ate < now() then raise exception 'O tempo para colocar o Gmail acabou. Entre com o seu usuário e tente de novo.'; end if;
+  select id, lower(email) email, email_confirmed_at into u from auth.users where id = auth.uid();
+  if u.email_confirmed_at is null then raise exception 'Este e-mail ainda não foi confirmado.'; end if;
+  select * into p from perfis where id = t.perfil_id and ativo and usuario is not null for update;
+  if p.id is null then raise exception 'Cadastro não encontrado.'; end if;
+  if exists (select 1 from perfis where user_id = u.id or email = u.email) then raise exception 'O e-mail % já é de outro cadastro da academia. Entre com o seu usuário e escolha outro.', u.email; end if;
+  delete from pedidos where user_id = u.id;
+  update perfis set user_id = u.id, email = u.email, usuario = null, senha_ate = null where id = p.id;
+  if p.senha_ate is null then update auth.users n set encrypted_password = o.encrypted_password from auth.users o where n.id = u.id and o.id = p.user_id and coalesce(n.encrypted_password, '') = ''; end if; -- a senha que a pessoa criou continua valendo
+  delete from auth.users where id = p.user_id;
 end $$;
 
 -- Pedido de entrada: a pessoa manda nome e telefone, o dono aceita ou recusa
@@ -714,6 +782,11 @@ exception when others then raise notice 'Lembretes não agendados: %', sqlerrm; 
 revoke all on all functions in schema app from public, anon;
 grant usage on schema app to authenticated;
 grant execute on function app.eu(), app.id(), app.academia(), app.papel(), app.cuida(uuid), app.ve(uuid), app.meus(), app.vejo(), app.meu_personal(), app.esperando(), app.pode(text), app.fotos_liberadas(uuid) to authenticated;
+revoke all on function app.usuario_livre(text,uuid) from public;
+revoke all on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) from public, anon, authenticated;
+grant execute on function ligar_acesso(uuid,text,uuid), senha_propria(uuid) to service_role;
+revoke all on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) from public, anon;
+grant execute on function preparar_acesso(uuid,text), conta_provisoria(), pedir_troca(), concluir_troca(uuid) to authenticated;
 revoke all on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) from public, anon;
 grant execute on function entrar(), criar_academia(text,text), cadastrar(jsonb), excluir_usuario(uuid), excluir_minha_conta(), enviar_pedido(text,text), responder_pedido(uuid,boolean,jsonb), salvar_ficha(jsonb), finalizar_treino(jsonb), resumo_alunos(), relatorio(date,date) to authenticated;
 

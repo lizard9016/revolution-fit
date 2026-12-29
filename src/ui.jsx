@@ -131,6 +131,7 @@ function Frase({ v, slug }) {
 // Miniatura das listas: a pose mais clara, bem de perto
 export const Retrato = ({ slug, className }) => { const sx = useContext(Sexo); return slugOk(slug) ? <img src={arq(slug + '-m', 'webp', sx)} alt="" loading="lazy" decoding="async" width="360" height="360" className={cx('aspect-square bg-card2 object-cover', className)} /> : null }
 export const Parado = ({ slug, t = 0, className }) => { const sx = useContext(Sexo); return slugOk(slug) ? <div aria-hidden className={cx('aspect-square', className)} style={meio(slug, t, sx)} /> : null }
+export const Centro = ({ children }) => <main className="mx-auto max-w-md p-5 pt-[max(48px,calc(env(safe-area-inset-top)+20px))]"><Logo t={48} /><div className="mt-8">{children}</div></main>
 export function Logo({ a, t = 36 }) {
   return <span className="flex min-w-0 items-center gap-2.5"><img src={a?.logo || './icone-192.png'} alt="" className="shrink-0 rounded-lg object-contain" style={{ width: t, height: t }} /><b className="truncate font-tit text-2xl leading-none font-extrabold">{a?.nome || 'Revolution Fit'}</b></span>
 }

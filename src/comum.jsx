@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Apple, CalendarDays, Check as Check2, ChevronRight, CirclePlay, HeartPulse, ImagePlus, Megaphone, Send, Trash2 } from 'lucide-react'
-import { dBR, DEMO, DETALHES, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, sexoDe, subir, useDados, useUrl } from './lib'
+import { contato, dBR, DEMO, DETALHES, DIAS, HOSP, INSTALADO, LOJAS, NATIVO, erroPT, falha, GRUPOS, guardar, hBR, hoje, iso, ir, ler, limpaCopias, ok, PERGUNTAS, reduzir, sb, sem, sexoDe, subir, useDados, useUrl } from './lib'
 import { Mensalidade } from './aluno'
 import { AjusteAvisos, Alertas, lembrar, sair } from './avisos'
 import { OndePega, temMapa } from './corpo'
 import { Aceitar } from './pedidos'
+import { MeuGmail } from './acesso'
 import { Abas, Acao, Botao, Busca, Campo, Card, Check, cx, Dobra, Espera, Form, Foto, Item, Lista, Modal, Movimento, Parado, Privacidade, Retrato, EscolheSexo, useApp, Vazio } from './ui'
 
 export const Enviar = ({ aceita, faz, children, feito, tipo = 'cinza' }) => {
@@ -109,7 +110,7 @@ function MinhaMensalidade() { const { eu } = useApp(), q = useDados(() => ok(sb.
 export function Perfil({ r = [] }) {
   const { eu, recarregar } = useApp(), a = eu.aluno, q = useDados(async () => a ? (await sb.from('treinos').select('id', { count: 'exact', head: true }).eq('aluno_id', eu.id)).count : 0)
   const [foto, setFoto] = useState(a?.autoriza_fotos), { toast } = useApp()
-  const cab = <Card className="flex items-center gap-4"><Foto path={eu.foto_path} nome={eu.nome} t={72} /><div className="min-w-0"><h2>{eu.nome}</h2><p className="text-sub wrap-anywhere">{eu.email}</p></div></Card>
+  const cab = <Card className="flex items-center gap-4"><Foto path={eu.foto_path} nome={eu.nome} t={72} /><div className="min-w-0"><h2>{eu.nome}</h2><p className="text-sub wrap-anywhere">{contato(eu)}</p></div></Card>
   const foto1 = <div className="mb-4 flex flex-wrap gap-2"><Enviar aceita="image/*" feito="Foto trocada" faz={async f => { const p = await subir('fotos', `${eu.academia_id}/${eu.id}/perfil`, await reduzir(f, 400)); await ok(sb.from('perfis').update({ foto_path: p }).eq('id', eu.id)); apagar('fotos', eu.foto_path); await recarregar() }}><ImagePlus size={18} />Trocar foto</Enviar>{eu.foto_path && <Acao aria-label="Remover foto" confirma="Confirmar" faz={async () => { await ok(sb.from('perfis').update({ foto_path: null }).eq('id', eu.id)); apagar('fotos', eu.foto_path); await recarregar() }}><Trash2 size={18} /></Acao>}</div>
   const liga = (k, t, I) => <a href={'#/' + k} className="flex min-h-14 items-center gap-3 px-4 font-semibold active:opacity-60"><I size={20} className="text-lar" /><span className="flex-1">{t}</span><ChevronRight size={20} className="text-sub" /></a>
   return <><h1>Perfil</h1><Instalar />{cab}
@@ -120,6 +121,7 @@ export function Perfil({ r = [] }) {
     {a && <Dobra t="Personagem dos vídeos" s={sexoDe(a.sexo, eu.nome) === 'f' ? 'Mulher' : 'Homem'}><EscolheSexo v={sexoDe(a.sexo, eu.nome)} set={async v => { try { await ok(sb.from('alunos').update({ sexo: v }).eq('id', eu.id)); await recarregar(); toast('Personagem trocado') } catch (x) { toast(erroPT(x), 1) } }} /></Dobra>}
     <AjusteAvisos />{a && NATIVO && <Lembrete />}
     <Dobra t="Meus dados" s="Foto, nome, telefone e endereço">{foto1}<Form ini={eu} feito="Dados salvos" salvar={async v => { if (!v.nome?.trim()) throw falha('Escreva seu nome.'); await ok(sb.from('perfis').update({ nome: v.nome.trim(), telefone: v.telefone, endereco: v.endereco }).eq('id', eu.id)); await recarregar() }}>{c => <><Campo r="Nome" className="col-span-2" {...c('nome')} /><Campo r="Telefone" type="tel" className="col-span-2" {...c('telefone')} /><Campo r="Endereço" className="col-span-2" {...c('endereco')} /></>}</Form></Dobra>
+    {eu.usuario && <Dobra t="Colocar meu Gmail" s={'Hoje você entra com ' + eu.usuario}><MeuGmail /></Dobra>}
     <Dobra t="Trocar senha"><Form ini={{}} botao="Trocar senha" feito="Senha trocada" salvar={async (v, set) => { if ((v.s || '').length < 8) throw falha('A senha precisa de pelo menos 8 caracteres.'); await ok(sb.auth.updateUser({ password: v.s })); set({}) }}>{c => <Campo r="Senha nova" type="password" className="col-span-2" {...c('s', { autoComplete: 'new-password' })} />}</Form></Dobra>
     <Botao onClick={sair}>Sair da conta</Botao><Privacidade className="ml-2" />{eu.papel !== 'dono' && <ExcluirConta />}</>
 }

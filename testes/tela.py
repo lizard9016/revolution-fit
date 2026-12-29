@@ -11,7 +11,7 @@ def foto(g,n,full=False): g.wait_for_timeout(500); g.screenshot(path=f'/tmp/t_{n
 with S() as p:
     b=p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     d=novo(b); d.goto(U); d.wait_for_selector('text=Já tenho conta'); foto(d,'login'); d.click('text=Já tenho conta')
-    d.get_by_label('E-mail').fill('x@x.com'); d.get_by_label('Senha').fill('errada'); d.click('button[type=submit]'); d.wait_for_selector('text=E-mail ou senha incorretos')
+    d.get_by_label('E-mail').fill('x@x.com'); d.get_by_label('Senha').fill('errada'); d.click('button[type=submit]'); d.wait_for_selector('text=usuário ou senha incorretos')
     conta(d,'dono@rev.com'); d.click('text=Sou dono de academia'); d.get_by_label('Seu nome').fill('Marcos Dias'); d.click('text=Criar academia'); d.wait_for_selector('text=Comece por aqui')
     vai(d,'usuarios'); d.click('text=Personais 0'); d.click('button:has-text("Cadastrar personal")'); D=d.locator('dialog'); D.get_by_label('Nome completo').fill('Paulo Reis'); D.get_by_label('E-mail').fill('paulo@rev.com'); D.get_by_label('Telefone').fill('(11) 95555-0100'); D.get_by_role('button',name='Cadastrar',exact=True).click(); d.wait_for_selector('text=Cadastro pronto'); foto(d,'convite'); d.click('[aria-label=Fechar]')
     d.click('text=Alunos 0'); d.click('button:has-text("Cadastrar aluno")'); D.get_by_label('Nome completo').fill('Ana Souza'); D.get_by_label('E-mail').fill('ana@rev.com'); D.get_by_label('Valor do plano').fill('99,90'); D.get_by_label('Objetivo').fill('Ganhar massa'); D.get_by_label('Dia do vencimento').fill('1'); foto(d,'cadastro'); D.get_by_role('button',name='Cadastrar',exact=True).click(); d.wait_for_selector('text=Cadastro pronto'); d.click('[aria-label=Fechar]')
