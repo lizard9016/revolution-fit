@@ -14,7 +14,7 @@ paralelas d|Desça até 90 graus|Empurre
 puxada_frente|Puxe até o peito|Suba devagar
 barra_fixa|Suba o queixo até a barra|Desça devagar
 remada_curvada|Puxe até o umbigo|Desça devagar
-remada_cavalinho|Puxe até a barriga|Desça devagar
+remada_cavalinho|Puxe ao lado do tronco|Desça devagar
 remada_baixa|Puxe até a cintura|Volte devagar
 remada_unilateral|Puxe ao lado do corpo|Desça devagar
 pulldown|Puxe até as coxas|Suba devagar
