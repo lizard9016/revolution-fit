@@ -71,6 +71,7 @@ create table if not exists exercicios (
   animacao text, imagem_path text, arquivado boolean not null default false
 );
 create unique index if not exists exercicios_geral on exercicios (animacao) where academia_id is null;
+-- Sem uso: o envio de vídeo gravado saiu do aplicativo. A tabela fica porque versões antigas do Android ainda leem.
 create table if not exists videos (
   id uuid primary key default gen_random_uuid(),
   academia_id uuid not null references academias on delete cascade,
@@ -154,7 +155,7 @@ create table if not exists formularios (
   comida text not null default 'tudo' check (comida in ('tudo','ovolacto','vegano')), nao text[] not null default '{}' check (cardinality(nao) <= 10),
   cuidado boolean not null default false, atualizado_em timestamptz not null default now()
 );
--- Evolução: peso e fotos do próprio aluno.
+-- Evolução: peso anotado pelo próprio aluno. foto_path e alunos.autoriza_fotos ficaram sem uso.
 create table if not exists evolucao (
   id uuid primary key default gen_random_uuid(),
   aluno_id uuid not null references alunos on delete cascade,
@@ -311,8 +312,7 @@ create policy rf_ver on pedidos for select to authenticated using (user_id = (se
 create policy rf_criar on exercicios for insert to authenticated with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
 create policy rf_mudar on exercicios for update to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
 create policy rf_ver on videos for select to authenticated using (academia_id = (select app.academia()));
-create policy rf_tudo on videos for all to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'))
-  with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal') and exists (select 1 from exercicios e where e.id = exercicio_id));
+revoke insert, update, delete on videos from authenticated;
 
 create policy rf_ver on modelos for select to authenticated using (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal'));
 create policy rf_criar on modelos for insert to authenticated with check (academia_id = (select app.academia()) and (select app.papel()) in ('dono','personal') and autor_id = (select app.id()));
@@ -796,11 +796,11 @@ do $$ declare t text; begin
   end loop; end $$;
 
 -- 7. ARQUIVOS ----------------------------------------------------------------
--- logos: público. videos: só a academia. fotos: perfil e evolução, caminho academia/perfil/tipo/arquivo.
+-- logos: público. videos: imagem dos exercícios criados pela academia. fotos: a de perfil, caminho academia/perfil/tipo/arquivo.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
   ('logos', 'logos', true, 2097152, array['image/png','image/jpeg','image/webp']),
-  ('videos', 'videos', false, 52428800, array['video/mp4','video/webm','video/quicktime','image/png','image/jpeg','image/webp']),
-  ('fotos', 'fotos', false, 5242880, array['image/png','image/jpeg','image/webp']) on conflict (id) do nothing;
+  ('videos', 'videos', false, 5242880, array['image/png','image/jpeg','image/webp']),
+  ('fotos', 'fotos', false, 5242880, array['image/png','image/jpeg','image/webp']) on conflict (id) do update set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 create or replace function app.ve_foto(n text) returns boolean language plpgsql stable security definer set search_path = public as $$
 declare a text[] := string_to_array(n, '/'); d uuid;
 begin
@@ -822,7 +822,7 @@ create or replace function app.orfao(n text) returns boolean language sql stable
   select app.papel() = 'dono' and split_part(n, '/', 1) = app.academia()::text and not exists (select 1 from perfis where id::text = split_part(n, '/', 2)) $$;
 revoke all on function app.orfao(text) from public; grant execute on function app.orfao(text) to authenticated;
 create policy rf_fotos_dono on storage.objects for all to authenticated using (bucket_id = 'fotos' and app.orfao(name)) with check (false);
-create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text);
+create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil');
 
 -- 8. BIBLIOTECA DE EXERCÍCIOS (55, igual para todas as academias)
 insert into exercicios (animacao, nome, grupo, equipamento, musculos, instrucoes, cuidados) values

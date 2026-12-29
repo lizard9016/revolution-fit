@@ -62,8 +62,7 @@ A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda f
 - **Logo:** o do aplicativo foi redesenhado a partir de uma foto pequena, com laranja no lugar do amarelo. Está em `assets/logo-completo.png`. Se tiver o arquivo original, vale trocar: `videos3d/icone.png` (quadrado), depois `python3 videos3d/icone.py videos3d/icone.png` e `npx capacitor-assets generate`. Confira depois os arquivos `ic_launcher.xml`.
 - **Outras academias:** para liberar, rode no SQL Editor `update app.config set novas_academias = true;`
 - **Plano grátis do Supabase:** o projeto pausa se ficar uma semana quase sem uso, há 1 GB para arquivos e não há backup automático. Confira em https://supabase.com/pricing
-- **Dados pessoais (LGPD):** o aplicativo guarda telefone, endereço, medidas, fotos e respostas de saúde. Avise os alunos.
-- **Fotos de evolução:** a tela só mostra ao aluno e, se ele autorizar, ao personal. Quem administra o projeto no Supabase tem acesso técnico aos arquivos.
+- **Dados pessoais (LGPD):** o aplicativo guarda telefone, endereço, medidas, foto de perfil e respostas de saúde. Avise os alunos.
 - **Avisos com o aplicativo fechado:** funcionam para o fim do descanso e o lembrete de treino. O Android pode atrasar um pouco. Mensagem do personal e avisos da academia aparecem ao abrir o aplicativo.
 
 ## Para quem for programar
