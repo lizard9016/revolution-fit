@@ -245,16 +245,55 @@ create table if not exists despesas (
 create table if not exists app.config (unico boolean primary key default true check (unico), novas_academias boolean not null default false);
 insert into app.config default values on conflict do nothing;
 
+-- Segurança: chaves, limite de senhas, aceite dos termos e registro do que foi feito. As funções estão na seção 8.
+alter table perfis add column if not exists termos smallint not null default 0, add column if not exists termos_em timestamptz;
+alter table saude add column if not exists cifrado bytea, add column if not exists consentiu_em timestamptz;
+alter table formularios add column if not exists consentiu_em timestamptz;
+create table if not exists app.tentativas (conta text not null, ip text not null, quando timestamptz not null default now());
+create index if not exists tentativas_conta on app.tentativas (conta, quando); create index if not exists tentativas_ip on app.tentativas (ip, quando);
+create table if not exists app.segredos (nome text primary key, valor text not null); -- só quando o banco não tem cofre (vault)
+create table if not exists registros (
+  id bigint generated always as identity primary key, academia_id uuid not null references academias on delete cascade,
+  autor text not null default '', acao text not null, alvo text not null default '', criado_em timestamptz not null default now()
+);
+create index if not exists registros_academia on registros (academia_id, criado_em desc);
+-- As duas chaves ficam no cofre do Supabase, fora das tabelas: uma cópia do banco sem o cofre não abre as respostas de saúde.
+do $$ declare n text; begin
+  foreach n in array array['rf_senha','rf_saude'] loop
+    if to_regclass('vault.decrypted_secrets') is not null then
+      execute 'select vault.create_secret($1, $2) where not exists (select 1 from vault.secrets where name = $2)' using replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), n;
+    else insert into app.segredos values (n, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')) on conflict do nothing; end if;
+  end loop; end $$;
+create or replace function app.segredo(n text) returns text language plpgsql stable security definer set search_path = public as $$
+declare v text;
+begin
+  if to_regclass('vault.decrypted_secrets') is not null then execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v using n;
+  else select valor into v from app.segredos where nome = n; end if;
+  if v is null then raise exception 'Falta a chave % no cofre.', n; end if;
+  return v;
+end $$;
+create or replace function app.resumo(t text) returns text language sql stable security definer set search_path = public as
+$$ select encode(sha256(convert_to(k || encode(sha256(convert_to(k || t, 'utf8')), 'hex'), 'utf8')), 'hex') from app.segredo('rf_senha') k $$;
+create or replace function app.registra(a uuid, p_acao text, p_alvo text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if a is null or not exists (select 1 from academias where id = a) then return; end if;
+  delete from registros where criado_em < now() - interval '1 year';
+  insert into registros (academia_id, autor, acao, alvo) values (a, coalesce((select nome from perfis where user_id = auth.uid()), ''), p_acao, left(coalesce(p_alvo, ''), 200));
+end $$;
+
 -- 2. QUEM SOU EU -----------------------------------------------------------
 -- Conta desativada, ou ainda com a senha provisória, não encontra perfil nenhum: fica sem acesso a nada.
+-- Quem ligou a verificação em duas etapas só passa com a sessão que já digitou o código (aal2).
+create or replace function app.dois() returns boolean language sql stable security definer set search_path = public as
+$$ select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'aal', 'aal1') = 'aal2' or not exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status::text = 'verified') $$;
 create or replace function app.eu() returns perfis language sql stable security definer set search_path = public as
-$$ select p from perfis p where p.user_id = auth.uid() and p.ativo and p.senha_ate is null $$;
+$$ select p from perfis p where p.user_id = auth.uid() and p.ativo and p.senha_ate is null and app.dois() $$;
 create or replace function app.id() returns uuid language sql stable security definer set search_path = public as
-$$ select id from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
+$$ select id from perfis where user_id = auth.uid() and ativo and senha_ate is null and app.dois() $$;
 create or replace function app.academia() returns uuid language sql stable security definer set search_path = public as
-$$ select academia_id from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
+$$ select academia_id from perfis where user_id = auth.uid() and ativo and senha_ate is null and app.dois() $$;
 create or replace function app.papel() returns text language sql stable security definer set search_path = public as
-$$ select papel from perfis where user_id = auth.uid() and ativo and senha_ate is null $$;
+$$ select papel from perfis where user_id = auth.uid() and ativo and senha_ate is null and app.dois() $$;
 create or replace function app.esperando() returns boolean language sql stable security definer set search_path = public as
 $$ select exists (select 1 from pedidos where user_id = auth.uid() and not recusado) $$;
 -- Dono da mesma academia ou o personal responsável.
@@ -372,7 +411,7 @@ create or replace function app.trava_perfil() returns trigger language plpgsql s
 begin
   if current_user <> 'authenticated' then return new; end if;
   if (new.id, new.academia_id, new.papel, new.criado_em) is distinct from (old.id, old.academia_id, old.papel, old.criado_em)
-     or (new.user_id, new.usuario, new.senha_ate) is distinct from (old.user_id, old.usuario, old.senha_ate) then raise exception 'Este campo não pode ser alterado.'; end if;
+     or (new.user_id, new.usuario, new.senha_ate, new.termos) is distinct from (old.user_id, old.usuario, old.senha_ate, old.termos) then raise exception 'Este campo não pode ser alterado.'; end if;
   if new.email <> old.email and (old.user_id is not null or old.usuario is not null or app.papel() = 'aluno') then
     raise exception 'O e-mail não muda depois do primeiro acesso.'; end if;
   if new.ativo <> old.ativo then
@@ -401,7 +440,7 @@ begin
 end $$;
 create or replace trigger trava before insert or update on alunos for each row execute function app.trava_aluno();
 
-create or replace function app.trava_academia() returns trigger language plpgsql as $$
+create or replace function app.trava_academia() returns trigger language plpgsql set search_path = public as $$
 begin if new.id <> old.id then raise exception 'Este campo não pode ser alterado.'; end if; return new; end $$;
 create or replace trigger trava before update on academias for each row execute function app.trava_academia();
 
@@ -461,6 +500,8 @@ create or replace trigger avisa after insert on avisos for each row execute func
 create or replace function entrar() returns jsonb language plpgsql security definer set search_path = public as $$
 declare u record; p perfis;
 begin
+  if not app.dois() then return jsonb_build_object('codigo', true); end if;
+  delete from app.tentativas where conta = (select app.resumo('conta:' || lower(email)) from auth.users where id = auth.uid()); -- entrou: zera a conta de senhas erradas
   select * into p from perfis where user_id = auth.uid();
   if p.id is null then
     select lower(email) email, email_confirmed_at into u from auth.users where id = auth.uid();
@@ -517,7 +558,7 @@ end $$;
 
 -- Acesso com usuário e senha provisória, para dono e personal. A função "acesso" (supabase/functions/acesso) cria a conta:
 -- primeiro pergunta ao banco, com a identidade de quem pediu, se pode; depois avisa que ligou.
-create or replace function preparar_acesso(p_id uuid, p_usuario text) returns jsonb language plpgsql stable security definer set search_path = public as $$
+create or replace function preparar_acesso(p_id uuid, p_usuario text) returns jsonb language plpgsql security definer set search_path = public as $$
 declare p perfis; u text := lower(trim(p_usuario));
 begin
   if app.papel() is distinct from 'dono' then raise exception 'Só o dono cria acesso com usuário e senha.'; end if;
@@ -528,6 +569,7 @@ begin
   if p.user_id is not null and p.usuario is null then raise exception 'Esta pessoa já entra com o e-mail dela. Se esqueceu a senha, ela mesma cria outra em Esqueci a senha.'; end if;
   if p.user_id is not null then u := p.usuario; end if; -- quem já entrou com um usuário fica com ele e só ganha outra senha
   perform app.usuario_livre(u, p.id);
+  perform app.registra(p.academia_id, 'Criou uma senha provisória', p.nome);
   return jsonb_build_object('usuario', u, 'email', u || '@usuario.invalid', 'conta', coalesce(p.user_id, (select id from auth.users where email = u || '@usuario.invalid')));
 end $$;
 create or replace function ligar_acesso(p_id uuid, p_usuario text, p_conta uuid) returns void language plpgsql security definer set search_path = public as $$
@@ -550,7 +592,7 @@ create table if not exists app.trocas (perfil_id uuid primary key references per
 create or replace function pedir_troca() returns uuid language plpgsql security definer set search_path = public as $$
 declare p perfis; c uuid := gen_random_uuid();
 begin
-  select * into p from perfis where user_id = auth.uid() and ativo;
+  select * into p from perfis where user_id = auth.uid() and ativo and app.dois();
   if p.usuario is null then raise exception 'Sua conta já entra com o e-mail.'; end if;
   if p.senha_ate < now() then raise exception 'A senha provisória venceu. Peça outra para a academia.'; end if;
   insert into app.trocas values (p.id, encode(sha256(convert_to(c::text, 'utf8')), 'hex'), now() + interval '20 minutes') on conflict (perfil_id) do update set codigo = excluded.codigo, ate = excluded.ate;
@@ -568,7 +610,6 @@ begin
   if exists (select 1 from perfis where user_id = u.id or email = u.email) then raise exception 'O e-mail % já é de outro cadastro da academia. Entre com o seu usuário e escolha outro.', u.email; end if;
   delete from pedidos where user_id = u.id;
   update perfis set user_id = u.id, email = u.email, usuario = null, senha_ate = null where id = p.id;
-  if p.senha_ate is null then update auth.users n set encrypted_password = o.encrypted_password from auth.users o where n.id = u.id and o.id = p.user_id and coalesce(n.encrypted_password, '') = ''; end if; -- a senha que a pessoa criou continua valendo
   delete from auth.users where id = p.user_id;
 end $$;
 
@@ -626,6 +667,7 @@ declare p perfis;
 begin
   if auth.uid() is null then raise exception 'Entre na conta primeiro.'; end if;
   select * into p from perfis where user_id = auth.uid();
+  if not app.dois() then raise exception 'Digite o código da verificação em duas etapas primeiro.'; end if;
   if p.papel = 'dono' then raise exception 'A conta do dono guarda a academia inteira e não pode ser excluída por aqui.'; end if;
   delete from perfis where id = p.id;
   delete from auth.users where id = auth.uid();
@@ -706,10 +748,11 @@ begin
     from treinos t join perfis p on p.id = t.aluno_id left join lateral (select string_agg(nome || ' ' || series || 'x' || repeticoes || coalesce(', ' || replace(trim_scale(carga)::text, '.', ',') || ' kg', ''), '; ') x from treino_exercicios where treino_id = t.id) e on true
     where p.academia_id = ac and t.data between p_de and p_ate);
 end $$;
-create or replace function planilha_cargas() returns json language plpgsql stable security definer set search_path = public as $$
+create or replace function planilha_cargas() returns json language plpgsql security definer set search_path = public as $$
 declare ac uuid := app.academia();
 begin
   if app.papel() is distinct from 'dono' then raise exception 'Só o dono baixa a planilha.'; end if;
+  perform app.registra(ac, 'Baixou a planilha com tudo', '');
   return (select coalesce(json_agg(json_build_array(aluno_id, nome, n, primeira, ultima, maior, quando) order by nome), '[]') from (
     select t.aluno_id, e.nome, count(*) n, (array_agg(e.carga order by t.finalizado_em))[1] primeira, (array_agg(e.carga order by t.finalizado_em desc))[1] ultima, max(e.carga) maior, max(t.data) quando
     from treino_exercicios e join treinos t on t.id = e.treino_id join perfis p on p.id = t.aluno_id where p.academia_id = ac and e.carga > 0 group by 1, 2) x);
@@ -841,3 +884,133 @@ create or replace function app.orfao(n text) returns boolean language sql stable
 revoke all on function app.orfao(text) from public; grant execute on function app.orfao(text) to authenticated;
 create policy rf_fotos_dono on storage.objects for all to authenticated using (bucket_id = 'fotos' and app.orfao(name)) with check (false);
 create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil');
+
+-- 8. SEGURANÇA ---------------------------------------------------------------
+-- A senha digitada nunca é a senha da conta: o banco mistura com a chave do cofre e com o e-mail. Sem passar por aqui, adivinhar senha não funciona.
+-- Limites: 5 tentativas a cada 15 minutos por conta e rede, 20 por hora por conta e 100 a cada 15 minutos por rede. Entrar certo zera.
+create or replace function app.tempera(p_conta text, p_senha text) returns text language sql stable security definer set search_path = public as
+$$ select 'Rf1!' || app.resumo('senha:' || lower(trim(p_conta)) || chr(10) || p_senha) $$;
+create or replace function app.senha_fraca(p_conta text, s text) returns text language plpgsql immutable set search_path = public as $$
+declare b text := lower(s); n text;
+begin
+  if length(s) < 8 then return 'A senha precisa de pelo menos 8 caracteres.'; end if;
+  if length(s) > 200 then return 'Use uma senha mais curta.'; end if;
+  if b !~ '[[:alpha:]]' or b !~ '[0-9]' then return 'Misture letras e números na senha.'; end if;
+  if b ~ '(senha|12345|54321|qwerty|abcd|admin|password|academia|revolution|00000|11111)' then return 'Esta senha é fácil de adivinhar. Escolha outra.'; end if;
+  foreach n in array regexp_split_to_array(split_part(lower(p_conta), '@', 1), '[._0-9-]+') loop
+    if length(n) >= 4 and position(n in b) > 0 then return 'Não use o seu nome nem o seu e-mail na senha.'; end if; end loop;
+  return null;
+end $$;
+create or replace function temperar(p_conta text, p_senha text, p_nova boolean default false) returns jsonb language plpgsql security definer set search_path = public as $$
+declare c text := lower(trim(coalesce(p_conta, ''))); h json := nullif(current_setting('request.headers', true), '')::json; kc text; ki text; n int; h1 int; e text; p perfis;
+begin
+  if length(c) not between 3 and 254 or length(coalesce(p_senha, '')) not between 1 and 200 then return jsonb_build_object('erro', 'E-mail, usuário ou senha incorretos.'); end if;
+  if p_nova then e := app.senha_fraca(c, p_senha); if e is not null then return jsonb_build_object('erro', e); end if; end if;
+  kc := app.resumo('conta:' || c); ki := app.resumo('rede:' || coalesce(h->>'cf-connecting-ip', trim(split_part(h->>'x-forwarded-for', ',', 1)), ''));
+  perform pg_advisory_xact_lock(hashtextextended(kc, 0));
+  delete from app.tentativas where quando < now() - interval '1 day';
+  select count(*) into n from app.tentativas where conta = kc and ip = ki and quando > now() - interval '15 minutes';
+  select count(*) into h1 from app.tentativas where conta = kc and quando > now() - interval '1 hour';
+  if n >= 5 or h1 >= 20
+    or (select count(*) from app.tentativas where ip = ki and quando > now() - interval '15 minutes') >= 100 then
+    select * into p from perfis where email = c;
+    if p.id is not null and not exists (select 1 from registros where academia_id = p.academia_id and acao = 'Muitas senhas erradas' and alvo = p.nome and criado_em > now() - interval '1 hour') then
+      perform app.registra(p.academia_id, 'Muitas senhas erradas', p.nome); end if;
+    return jsonb_build_object('erro', case when h1 >= 20 then 'Muitas tentativas nesta conta. Espere 1 hora ou entre com o Google.' else 'Muitas tentativas. Espere 15 minutos ou entre com o Google.' end);
+  end if;
+  insert into app.tentativas (conta, ip) values (kc, ki);
+  return jsonb_build_object('s', app.tempera(c, p_senha), 'restam', 4 - n);
+end $$;
+-- Para a função "acesso", que cria e troca a senha provisória com a chave do servidor
+create or replace function temperar_servidor(p_conta text, p_senha text, p_nova boolean) returns jsonb language sql stable security definer set search_path = public as
+$$ select case when p_nova and app.senha_fraca(p_conta, p_senha) is not null then jsonb_build_object('erro', app.senha_fraca(p_conta, p_senha)) else jsonb_build_object('s', app.tempera(p_conta, p_senha)) end $$;
+
+-- Respostas de saúde cifradas (AES-256). O aplicativo grava normalmente e o banco guarda fechado; só ler_saude abre, e só para quem a regra da tabela deixa ver.
+create or replace function app.cifra_saude() returns trigger language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if new.respostas <> '{}' or new.lesoes || new.remedios || new.emergencia <> '' then
+    new.cifrado := pgp_sym_encrypt(jsonb_build_object('respostas', new.respostas, 'lesoes', new.lesoes, 'remedios', new.remedios, 'emergencia', new.emergencia)::text, app.segredo('rf_saude'), 'cipher-algo=aes256');
+    new.respostas := '{}'; new.lesoes := ''; new.remedios := ''; new.emergencia := '';
+  end if;
+  return new;
+end $$;
+create or replace trigger cifra before insert or update on saude for each row execute function app.cifra_saude();
+create or replace function app.abre(b bytea) returns jsonb language sql stable security definer set search_path = public, extensions as
+$$ select case when b is null then '{}' else pgp_sym_decrypt(b, app.segredo('rf_saude'))::jsonb end $$;
+create or replace function ler_saude(p_aluno uuid) returns jsonb language sql stable security invoker set search_path = public as
+$$ select (to_jsonb(s) - 'cifrado') || app.abre(s.cifrado) from saude s where s.aluno_id = p_aluno $$;
+update saude set atualizado_em = atualizado_em where cifrado is null; -- fecha o que já existia
+
+-- Termos de uso e política de privacidade: guarda a versão aceita e a data
+create or replace function aceitar_termos(p_versao int) returns void language plpgsql security definer set search_path = public as $$
+begin update perfis set termos = p_versao, termos_em = now() where id = app.id() and p_versao between 1 and 1000; if not found then raise exception 'Entre na conta primeiro.'; end if; end $$;
+
+-- Onde a minha conta está aberta
+create or replace function meus_acessos() returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('senha', coalesce((select encrypted_password from auth.users where id = auth.uid()), '') <> '', 'acessos', coalesce(jsonb_agg(jsonb_build_object('aparelho', coalesce(s.user_agent, ''), 'quando', coalesce(s.refreshed_at at time zone 'utc', s.created_at), 'este', s.id::text = nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'session_id') order by coalesce(s.refreshed_at at time zone 'utc', s.created_at) desc), '[]'))
+  from auth.sessions s where s.user_id = auth.uid() and app.dois() $$;
+-- Perdeu o celular do código: outro dono tira a verificação
+create or replace function com_codigo() returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(p.id), '[]') from perfis p where p.academia_id = app.academia() and app.papel() = 'dono' and exists (select 1 from auth.mfa_factors f where f.user_id = p.user_id and f.status::text = 'verified') $$;
+create or replace function tirar_codigo(p_id uuid) returns void language plpgsql security definer set search_path = public as $$
+declare p perfis;
+begin
+  select * into p from perfis where id = p_id and academia_id = app.academia() and app.papel() = 'dono' and id <> app.id();
+  if p.id is null then raise exception 'Você não pode mudar este acesso.'; end if;
+  if not exists (select 1 from auth.mfa_factors where user_id = p.user_id) then raise exception 'Esta pessoa não usa a verificação em duas etapas.'; end if;
+  delete from auth.mfa_factors where user_id = p.user_id;
+  perform app.registra(p.academia_id, 'Tirou a verificação em duas etapas', p.nome);
+end $$;
+
+create or replace function app.reais(v numeric) returns text language sql immutable set search_path = public as $$ select replace(to_char(v, 'FM9999990.00'), '.', ',') $$;
+-- Registro do que mexe com dinheiro, pessoas e permissões. Só o dono lê; ninguém muda nem apaga.
+create or replace function app.anota() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'perfis' then
+    if tg_op = 'INSERT' then perform app.registra(new.academia_id, 'Cadastrou ' || new.papel, new.nome);
+    elsif tg_op = 'DELETE' then perform app.registra(old.academia_id, 'Excluiu o cadastro', old.nome);
+    elsif new.ativo <> old.ativo then perform app.registra(new.academia_id, case when new.ativo then 'Reativou a conta' else 'Desativou a conta' end, new.nome); end if;
+  elsif tg_table_name = 'pagamentos' then
+    if tg_op = 'INSERT' then perform app.registra(new.academia_id, 'Registrou pagamento', new.nome || ', R$ ' || app.reais(new.valor));
+    elsif tg_op = 'DELETE' then perform app.registra(old.academia_id, 'Apagou pagamento', old.nome || ', R$ ' || app.reais(old.valor));
+    elsif new.valor <> old.valor then perform app.registra(new.academia_id, 'Mudou pagamento', new.nome || ', de R$ ' || app.reais(old.valor) || ' para R$ ' || app.reais(new.valor)); end if;
+  elsif tg_table_name = 'despesas' then
+    if tg_op = 'DELETE' then perform app.registra(old.academia_id, 'Apagou despesa', old.descricao || ', R$ ' || app.reais(old.valor));
+    else perform app.registra(new.academia_id, 'Registrou despesa', new.descricao || ', R$ ' || app.reais(new.valor)); end if;
+  elsif tg_table_name = 'personais' then
+    if (new.pode_cadastrar, new.pode_avisar) is distinct from (old.pode_cadastrar, old.pode_avisar) then perform app.registra((select academia_id from perfis where id = new.id), 'Mudou as permissões', (select nome from perfis where id = new.id)); end if;
+  elsif tg_table_name = 'alunos' then
+    if (new.plano, new.valor) is distinct from (old.plano, old.valor) then perform app.registra((select academia_id from perfis where id = new.id), 'Mudou o plano', (select nome from perfis where id = new.id) || ', R$ ' || app.reais(new.valor)); end if;
+  elsif tg_table_name = 'academias' then
+    if new.pix <> old.pix then
+      perform app.registra(new.id, 'Mudou a chave Pix', new.pix);
+      insert into notificacoes (perfil_id, tipo, titulo, texto, destino) select id, 'seguranca', 'A chave Pix da academia mudou', 'Se não foi você, confira agora em Academia.', 'academia' from perfis where academia_id = new.id and papel = 'dono' and ativo;
+    end if;
+    if new.retencao_dias <> old.retencao_dias then perform app.registra(new.id, 'Mudou o prazo de guardar dados', new.retencao_dias || ' dias'); end if;
+  end if;
+  return null;
+end $$;
+create or replace trigger anota after insert or update or delete on perfis for each row execute function app.anota();
+create or replace trigger anota after insert or update or delete on pagamentos for each row execute function app.anota();
+create or replace trigger anota after insert or delete on despesas for each row execute function app.anota();
+create or replace trigger anota after update on personais for each row execute function app.anota();
+create or replace trigger anota after update on alunos for each row execute function app.anota();
+create or replace trigger anota after update on academias for each row execute function app.anota();
+
+-- Ninguém dispara mensagens em massa
+create or replace function app.freia_mensagem() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from mensagens where remetente_id = new.remetente_id and criado_em > now() - interval '1 minute') >= 20 then raise exception 'Muitas mensagens seguidas. Espere um minuto.'; end if;
+  return new;
+end $$;
+create or replace trigger freia before insert on mensagens for each row execute function app.freia_mensagem();
+
+alter table registros enable row level security; revoke all on registros from anon, authenticated; grant select on registros to authenticated; grant all on registros to service_role;
+drop policy if exists rf_ver on registros; create policy rf_ver on registros for select to authenticated using (academia_id = (select app.academia()) and (select app.papel()) = 'dono');
+revoke all on app.tentativas, app.segredos from public, anon, authenticated;
+revoke all on function app.dois(), app.segredo(text), app.resumo(text), app.registra(uuid,text,text), app.tempera(text,text), app.senha_fraca(text,text), app.cifra_saude(), app.abre(bytea), app.reais(numeric), app.anota(), app.freia_mensagem() from public, anon, authenticated;
+grant execute on function app.abre(bytea) to authenticated;
+revoke all on function temperar_servidor(text,text,boolean) from public, anon, authenticated; grant execute on function temperar_servidor(text,text,boolean) to service_role;
+revoke all on function temperar(text,text,boolean) from public; grant execute on function temperar(text,text,boolean) to anon, authenticated; -- a única função que funciona antes de entrar
+revoke all on function ler_saude(uuid), aceitar_termos(int), meus_acessos(), com_codigo(), tirar_codigo(uuid) from public, anon; grant execute on function ler_saude(uuid), aceitar_termos(int), meus_acessos(), com_codigo(), tirar_codigo(uuid) to authenticated;
+notify pgrst, 'reload schema';

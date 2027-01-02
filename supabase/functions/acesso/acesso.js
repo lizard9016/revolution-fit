@@ -10,22 +10,25 @@ export async function trata(q, { url, chaves }) {
   const apikey = q.headers.get('apikey') || '', pede = (caminho, metodo, cab, corpo) => fetch(url + caminho, { method: metodo, headers: { 'Content-Type': 'application/json', ...cab }, body: corpo && JSON.stringify(corpo) })
   const comoEle = async (f, b = {}) => { const r = await pede('/rest/v1/rpc/' + f, 'POST', { apikey, Authorization: q.headers.get('Authorization') || '' }, b), d = await le(r); if (!r.ok) throw d?.code === 'P0001' ? falha(d.message) : falha('Saia da conta, entre de novo e tente outra vez.', 401); return d }
   const servidor = async (caminho, metodo, corpo) => { let r; for (const c of chaves) { r = await pede(caminho, metodo, c, corpo); if (r.status !== 401 && r.status !== 403) break } return { ok: r.ok, status: r.status, d: await le(r) } }
+  // A senha da conta é a digitada misturada com a chave do cofre (src/senha.js faz o mesmo ao entrar)
+  const tempera = async (email, senha, nova) => { const d = certo(await servidor('/rest/v1/rpc/temperar_servidor', 'POST', { p_conta: email, p_senha: senha, p_nova: nova }), 'temperar'); if (d.erro) throw falha(d.erro); return d.s }
   const certo = (r, oque) => { if (r.ok) return r.d; if (r.d?.error_code === 'weak_password') throw falha('Use uma senha mais forte, com letras e números.'); throw new Error(`${oque}: ${r.status} ${r.d?.error_code || r.d?.code || ''} ${r.d?.msg || r.d?.message || ''}`) }
   try {
     const { op, perfil, usuario, senha } = await q.json().catch(() => ({}))
-    if (op === 'confere') return J({ ok: (await servidor('/auth/v1/admin/users?per_page=1', 'GET')).ok }) // só diz se a chave do servidor funciona
+    if (op === 'confere') return J({ ok: (await servidor('/auth/v1/admin/users?per_page=1', 'GET')).ok && !!(await tempera('confere', 'confere', false)) }) // só diz se a chave do servidor funciona
     if (op !== 'criar' && op !== 'minha') throw falha('Pedido desconhecido.')
     if (typeof senha !== 'string' || senha.length < 8) throw falha('A senha precisa de pelo menos 8 caracteres.')
-    if (new TextEncoder().encode(senha).length > 72) throw falha('Use uma senha mais curta.')
+    if (senha.length > 200) throw falha('Use uma senha mais curta.')
     if (op === 'criar') { // o dono dá um usuário e uma senha provisória para alguém da equipe
       const p = await comoEle('preparar_acesso', { p_id: perfil, p_usuario: usuario })
-      const u = certo(p.conta ? await servidor('/auth/v1/admin/users/' + p.conta, 'PUT', { password: senha, email_confirm: true }) : await servidor('/auth/v1/admin/users', 'POST', { email: p.email, password: senha, email_confirm: true }), 'conta')
+      const s = await tempera(p.email, senha, false), u = certo(p.conta ? await servidor('/auth/v1/admin/users/' + p.conta, 'PUT', { password: s, email_confirm: true }) : await servidor('/auth/v1/admin/users', 'POST', { email: p.email, password: s, email_confirm: true }), 'conta')
       certo(await servidor('/rest/v1/rpc/ligar_acesso', 'POST', { p_id: perfil, p_usuario: p.usuario, p_conta: u.id }), 'ligar')
       return J({ usuario: p.usuario })
     }
     const c = await comoEle('conta_provisoria') // a própria pessoa troca a provisória pela senha dela
-    if ((await pede('/auth/v1/token?grant_type=password', 'POST', { apikey }, { email: c.email, password: senha })).ok) throw falha('Escolha uma senha diferente da provisória.')
-    certo(await servidor('/auth/v1/admin/users/' + c.conta, 'PUT', { password: senha }), 'senha')
+    const s = await tempera(c.email, senha, true)
+    for (const password of [s, senha]) if ((await pede('/auth/v1/token?grant_type=password', 'POST', { apikey }, { email: c.email, password })).ok) throw falha('Escolha uma senha diferente da provisória.')
+    certo(await servidor('/auth/v1/admin/users/' + c.conta, 'PUT', { password: s }), 'senha')
     certo(await servidor('/rest/v1/rpc/senha_propria', 'POST', { p_conta: c.conta }), 'liberar')
     return J({ email: c.email })
   } catch (e) { if (!e.meu) console.error(e.message); return J({ erro: e.meu ? e.message : 'Não deu certo agora. Tente de novo.' }, e.status || 500) }

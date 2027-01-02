@@ -2,8 +2,8 @@
 from playwright.sync_api import sync_playwright as S
 U='http://localhost:4000/'; er=[]
 def novo(b):
-    c=b.new_context(viewport={'width':390,'height':844},locale='pt-BR',service_workers='block'); g=c.new_page(); g.set_default_timeout(7000); g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:m.type=='error' and 'WebSocket' not in m.text and er.append(m.text)); return g
-def conta(g,e): g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill(e); g.get_by_label('Senha').fill('senha12345'); g.click('button[type=submit]')
+    c=b.new_context(bypass_csp=True,viewport={'width':390,'height':844},locale='pt-BR',service_workers='block'); c.route('https://api.pwnedpasswords.com/**',lambda r:r.fulfill(body='000:1',headers={'access-control-allow-origin':'*'})); g=c.new_page(); g.set_default_timeout(7000); g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:m.type=='error' and 'WebSocket' not in m.text and er.append(m.text)); return g
+def conta(g,e): g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill(e); g.get_by_label('Senha').fill('treino8274'); g.click('button[type=submit]')
 def vai(g,h): g.evaluate("h=>location.hash=h",'#/'+h); g.wait_for_timeout(700)
 def foto(g,n): g.wait_for_timeout(400); g.screenshot(path=f'/tmp/m_{n}.png'); w=g.evaluate('document.documentElement.scrollWidth-innerWidth'); w>0 and print('ESTOURO',n,w)
 with S() as p:

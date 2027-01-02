@@ -63,6 +63,8 @@ A cada envio o GitHub também abre o aplicativo em um iPhone simulado e guarda f
 - **Outras academias:** para liberar, rode no SQL Editor `update app.config set novas_academias = true;`
 - **Plano grátis do Supabase:** o projeto pausa se ficar uma semana quase sem uso, há 1 GB para arquivos e não há backup automático. Confira em https://supabase.com/pricing
 - **Dados pessoais (LGPD):** o aplicativo guarda telefone, endereço, medidas, foto de perfil e respostas de saúde. Avise os alunos.
+- **Segurança:** a senha digitada é misturada no banco com uma chave do cofre (Vault) antes de virar a senha da conta (`temperar`, `src/senha.js`). Por isso criar ou trocar senha pelo painel do Supabase também funciona: na primeira entrada ela é convertida. As respostas de saúde ficam cifradas em `saude.cifrado`. **Não apague os segredos `rf_senha` e `rf_saude` do cofre**: sem eles ninguém entra com senha e as respostas de saúde não abrem mais.
+- **Termos e privacidade:** `public/termos.html`, `public/privacidade.html` e `public/excluir-conta.html`. Mudou algo importante? Aumente `TERMOS` em `src/seguranca.jsx` e todos aceitam de novo.
 - **Avisos com o aplicativo fechado:** funcionam para o fim do descanso e o lembrete de treino. O Android pode atrasar um pouco. Mensagem do personal e avisos da academia aparecem ao abrir o aplicativo.
 
 ## Para quem for programar

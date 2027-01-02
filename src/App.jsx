@@ -4,7 +4,9 @@ import { contaGuardada, DEMO, erroPT, falha, guardar, ir, ler, limpaCopias, ok, 
 import { botaoVoltar } from './nativo'
 import { avisoLigado, conferirAvisos, Pergunta, sair } from './avisos'
 import { Acao, Botao, Campo, Card, Centro, Ctx, cx, Elo, Foto, Form, Logo, Movimento, Privacidade, Sexo } from './ui'
-import { CEL, Entrada, IOS, senhaOk } from './entrada'
+import { CEL, Entrada, IOS } from './entrada'
+import { trocaSenha } from './senha'
+import { Aceite, Codigo, esqueceUso, faltaAceitar, useParado } from './seguranca'
 import { googleVoltou } from './google'
 import { esqueceTroca, PrimeiraVez, terminaTroca } from './acesso'
 import * as Al from './aluno'
@@ -22,7 +24,7 @@ function Escolha() {
     <div className="space-y-3">{B.map(([k, t, s], i) => <button key={k} onClick={() => entra(pri[i])} className={cx('block w-full rounded-2xl p-4 text-left', i ? 'bg-card' : 'bg-lar text-black')}><b className="font-tit text-2xl font-extrabold">{t}</b><span className="block">{s}</span></button>)}</div>
     <details className="mt-4"><summary className="min-h-11 cursor-pointer py-2 text-sub">Entrar como outra pessoa</summary>{P.filter(p => !pri.includes(p)).map(p => <button key={p.id} onClick={() => entra(p)} className="flex min-h-11 w-full items-center justify-between border-b border-card2 text-left"><span>{p.nome}</span><span className="text-sub">{p.papel}</span></button>)}</details><Botao tipo="texto" className="mt-3" onClick={() => sb.auth.recomecar()}>Apagar o que mudei e recomeçar</Botao><Co.Instalar /></main>
 }
-const NovaSenha = ({ pronto }) => <Centro><h1 className="mb-4">Criar senha nova</h1><Form ini={{}} feito="Senha trocada" salvar={async v => { senhaOk(v); await ok(sb.auth.updateUser({ password: v.senha })); pronto() }}>{c => <Campo r="Senha nova" type="password" className="col-span-2" {...c('senha', { autoComplete: 'new-password' })} />}</Form></Centro>
+const NovaSenha = ({ email, pronto }) => <Centro><h1 className="mb-4">Criar senha nova</h1><Form ini={{}} feito="Senha trocada" salvar={async v => { await trocaSenha(email, v.senha || ''); pronto() }}>{c => <Campo r="Senha nova (8 ou mais, com letras e números)" type="password" className="col-span-2" {...c('senha', { autoComplete: 'new-password' })} />}</Form></Centro>
 const MENU = {
   aluno: [['', 'Início', House, Al.Inicio], ['treino', 'Treino', Dumbbell, Al.Treino], ['progresso', 'Progresso', TrendingUp, Al.Progresso], ['mensagens', 'Mensagens', MessageCircle, Al.Conversa], ['plano', 'Meu plano', Apple, Plano], ['calendario', 'Calendário', CalendarDays, Al.Calendario], ['exercicios', 'Vídeos', Library, Co.Biblioteca], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
   personal: [['', 'Início', House, Pe.Inicio], ['alunos', 'Alunos', Users, Pe.Alunos], ['exercicios', 'Exercícios', Library, Co.Biblioteca], ['mensagens', 'Mensagens', MessageCircle, Pe.Conversas], ['modelos', 'Treinos prontos', ClipboardList, Mo.Modelos], ['avisos', 'Avisos', Megaphone, Co.Avisos], ['perfil', 'Perfil', CircleUser, Co.Perfil]],
@@ -93,12 +95,14 @@ export default function App() {
   useEffect(() => googleVoltou(e => toast(erroPT(e), 1)), [])
   const uid = s?.user.id
   const recarregar = useCallback(async () => { try { await terminaTroca(uid) } catch (e) { if (semRede(e)) return setErr(erroPT(e)); toast(erroPT(e), 1); return sair() } try { setErr(''); const p = ((!navigator.onLine || rd.presa) && ler('rf-eu')) || await ok(sb.rpc('entrar')).catch(e => { const c = semRede(e) && ler('rf-eu'); if (c) return c; throw e }); if (p?.id) guardar('rf-eu', p); if (p?.id && !rd.presa) conferirAvisos(p); if (p?.academia?.logo_path) p.academia.logo = sb.storage.from('logos').getPublicUrl(p.academia.logo_path).data.publicUrl; setEu(p) } catch (e) { console.error(e); setErr(erroPT(e)) } }, [uid])
-  useEffect(() => { if (s === undefined) return; setEu(undefined); if (uid) recarregar(); else { esqueceTroca(); if (DEMO || location.hash.startsWith('#/')) ir('') } }, [uid, s === undefined])
+  useEffect(() => { if (s === undefined) return; setEu(undefined); if (uid) recarregar(); else { esqueceTroca(); esqueceUso(); if (DEMO || location.hash.startsWith('#/')) ir('') } }, [uid, s === undefined])
   // Volta ao aplicativo: confere de novo se a conta segue ativa e o que mudou nela
   useEffect(() => { if (!uid) return; let saiu = 0; const v = () => { if (document.hidden) saiu = Date.now(); else if (saiu && Date.now() - saiu > 120000) recarregar() }; document.addEventListener('visibilitychange', v); addEventListener('online', recarregar); return () => { document.removeEventListener('visibilitychange', v); removeEventListener('online', recarregar) } }, [uid])
+  useParado(SO_DONO && !CEL && eu?.papel === 'dono')
   let t
   if (!sb) t = <Centro><h1 className="mb-3">O aplicativo ainda não foi ligado</h1><p className="text-sub">Falta ligar o banco de dados da academia, volte daqui a pouco.</p><p className="mt-8 text-sm text-sub">Para quem cuida do site: cole a URL e a chave pública do Supabase em config.js.</p></Centro>
-  else if (rec && s) t = <NovaSenha pronto={() => setRec(false)} />
+  else if (s && eu?.codigo) t = <Codigo recarregar={recarregar} />
+  else if (rec && s && eu !== undefined) t = <NovaSenha email={s.user.email} pronto={() => setRec(false)} />
   else if (s === null) t = DEMO ? <Escolha /> : <Entrada />
   else if (err && !eu) t = <Centro><p>{err}</p><Botao className="mt-4" onClick={recarregar}>Tentar de novo</Botao></Centro>
   else if (s === undefined || eu === undefined) t = <Centro><p className="text-sub" role="status">Carregando</p></Centro>
@@ -106,12 +110,13 @@ export default function App() {
   else if (eu.provisoria) t = <PrimeiraVez key={uid} d={eu} uid={uid} recarregar={recarregar} />
   else if (eu.inativo) t = <Centro><h1 className="mb-3">Conta desativada</h1><p className="text-sub">Fale com a academia para voltar a usar o aplicativo.</p><Botao className="mt-5" onClick={sair}>Sair</Botao></Centro>
   else if (SO_DONO && eu.papel !== 'dono') t = <UseApp eu={eu} />
+  else if (faltaAceitar(eu)) t = <Aceite eu={eu} recarregar={recarregar} />
   else t = <Barreira><Casca eu={eu} /></Barreira>
   return <Ctx.Provider value={{ eu, toast, recarregar, pers, setPers: v => { guardar('rf-personagem', v); setPers(v) } }}><Sexo.Provider value={eu?.aluno ? sexoDe(eu.aluno.sexo, eu.nome) : pers}>{t}</Sexo.Provider>{tst && <Aviso key={tst.k} {...tst} />}</Ctx.Provider>
 }
 // O site é só do dono. Quem confirma o e-mail ou troca a senha pelo link cai aqui e segue para o aplicativo
 const UseApp = ({ eu, quem = eu.usuario ? 'o usuário ' + eu.usuario : eu.email }) => <Centro><h1 className="mb-3">Conta pronta, {eu.nome.split(' ')[0]}</h1><p className="text-sub">{CEL ? `Agora instale o aplicativo ${eu.academia.nome} e entre com ${quem}.` : `Agora pegue o celular: no Android, baixe o aplicativo; no iPhone, abra ${SITE} no Safari e adicione à Tela de Início. Entre com ${quem}.`}</p>
-  {(LOJAS.android && !IOS || LOJAS.iphone) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone', !CEL || IOS], ['android', 'Baixar para Android', !IOS]].map(([k, n, v]) => v && LOJAS[k] && <Elo key={k} tipo="lar" href={LOJAS[k]}>{n}</Elo>)}</div>}{IOS && !LOJAS.iphone && <div className="mt-5"><Co.Instalar /></div>}<Botao className="mt-6" onClick={sair}>Sair</Botao></Centro>
+  {(LOJAS.android && !IOS || LOJAS.iphone) && <div className="mt-5 flex flex-wrap gap-2">{[['iphone', 'Baixar para iPhone', !CEL || IOS], ['android', 'Baixar para Android', !IOS]].map(([k, n, v]) => v && LOJAS[k] && <Elo key={k} tipo="lar" href={LOJAS[k]}>{n}</Elo>)}</div>}{IOS && !LOJAS.iphone && <div className="mt-5"><Co.Instalar /></div>}<Botao className="mt-6" onClick={sair}>Sair</Botao><Ctx.Provider value={{ eu }}><Co.ExcluirConta /></Ctx.Provider></Centro>
 // Se uma tela quebrar, mostra uma saída em vez de tela preta
 class Barreira extends Component {
   state = { e: null }

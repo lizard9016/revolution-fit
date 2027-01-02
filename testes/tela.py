@@ -2,10 +2,10 @@ import sys, re
 from playwright.sync_api import sync_playwright as S
 U='http://localhost:4000/'; erros=[]
 def novo(b,w=390,h=844):
-    c=b.new_context(viewport={'width':w,'height':h},locale='pt-BR'); g=c.new_page(); g.set_default_timeout(6000)
+    c=b.new_context(bypass_csp=True,viewport={'width':w,'height':h},locale='pt-BR'); c.route('https://api.pwnedpasswords.com/**',lambda r:r.fulfill(body='000:1',headers={'access-control-allow-origin':'*'})); g=c.new_page(); g.set_default_timeout(6000)
     g.on('pageerror',lambda e:erros.append(str(e))); g.on('console',lambda m:m.type=='error' and 'WebSocket' not in m.text and erros.append(m.text)); return g
 def conta(g,email):
-    g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill(email); g.get_by_label('Senha').fill('senha12345'); g.click('button[type=submit]')
+    g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill(email); g.get_by_label('Senha').fill('treino8274'); g.click('button[type=submit]')
 def vai(g,h): g.evaluate("h=>location.hash=h",'#/'+h); g.wait_for_timeout(500)
 def foto(g,n,full=False): g.wait_for_timeout(500); g.screenshot(path=f'/tmp/t_{n}.png',full_page=full); w=g.evaluate('document.documentElement.scrollWidth-innerWidth'); w>0 and print('ESTOURO',n,w)
 with S() as p:
@@ -36,7 +36,7 @@ with S() as p:
     A.wait_for_function("navigator.serviceWorker.controller"); A.reload(); A.wait_for_selector('text=1 de 5 concluídos'); print('sessão recuperada'); A.wait_for_timeout(3000); A.context.set_offline(True); A.reload(); A.wait_for_selector('text=1 de 5 concluídos'); A.wait_for_selector('text=Sem internet'); print('abre sem internet'); A.click('button:has-text("Continuar")'); A.wait_for_function("document.querySelector('dialog video')?.currentTime>0.2"); print('vídeo toca sem internet')
     for i in range(4): A.click('text=Mais opções'); A.click('text=Marcar tudo como feito'); A.wait_for_timeout(300)
     A.click('text=Finalizar treino'); A.click('text=Pesado demais'); A.get_by_label('Recado').fill('Ombro doeu'); A.click('text=Salvar treino'); A.wait_for_selector('text=ficou guardado'); vai(A,''); A.wait_for_selector('text=1 treino guardado'); foto(A,'aluno_offline'); erros.clear(); A.context.set_offline(False); A.wait_for_selector('text=1 treino guardado',state='detached',timeout=10000); A.wait_for_selector('text=Treino de hoje concluído'); print('treino subiu depois'); erros.clear()
-    vai(A,'perfil/saude'); A.get_by_label('Sente dor ou desconforto').check(); A.get_by_label('Lesões').fill('Joelho'); A.click('text=Salvar >> nth=-1') if False else A.locator('dialog button[type=submit]').click(); A.wait_for_selector('text=Respostas salvas'); A.wait_for_selector('text=Converse com seu personal')
+    vai(A,'perfil/saude'); A.get_by_label('Sente dor ou desconforto').check(); A.get_by_label('Lesões').fill('Joelho'); A.get_by_label('Autorizo a academia').check(); A.click('text=Salvar >> nth=-1') if False else A.locator('dialog button[type=submit]').click(); A.wait_for_selector('text=Respostas salvas'); A.wait_for_selector('text=Converse com seu personal')
     vai(A,'progresso'); A.wait_for_selector('text=Treinos por semana'); A.click('role=tab[name=Corpo]'); A.click('text=Registrar >> nth=0'); assert A.locator('dialog input[type=file]').count()==0; A.locator('dialog button[type=submit]').click(); A.wait_for_selector('text=Escreva o peso'); A.get_by_label('Peso (kg)').fill('62,5'); foto(A,'aluno_peso'); A.locator('dialog button[type=submit]').click(); A.wait_for_selector('text=Peso salvo'); A.click('text=Ver registros'); A.wait_for_selector('li:has-text("62,5 kg")'); foto(A,'aluno_progresso',True)
     vai(A,'mensagens'); A.get_by_label('Mensagem').fill('Posso trocar o crucifixo?'); A.click('[aria-label=Enviar]'); A.wait_for_selector('text=Posso trocar'); foto(A,'aluno_msg')
     vai(A,'calendario'); foto(A,'aluno_cal',True); vai(A,'exercicios'); foto(A,'biblioteca'); vai(A,'notificacoes'); A.wait_for_selector('text=Novo treino disponível')

@@ -50,7 +50,7 @@ export function Alunos() {
 
 // ---------- Página do aluno (personal e dono) ----------
 export function Aluno({ r }) {
-  const { eu } = useApp(), id = r[0], [ab, setAb] = useState('fichas'), q = useDados(async () => { const [a, P, S] = await Promise.all([ok(sb.from('alunos').select('*, perfis(*)').eq('id', id).maybeSingle()), eu.papel === 'dono' ? ok(sb.from('perfis').select('id,nome').eq('papel', 'personal').eq('ativo', true).order('nome')) : [], ok(sb.from('saude').select('*').eq('aluno_id', id).maybeSingle())]); return { a: a && { ...a.perfis, ...a }, P, S } }, [id]), [ed, setEd] = useState(false), [conv, setConv] = useState(false)
+  const { eu } = useApp(), id = r[0], [ab, setAb] = useState('fichas'), q = useDados(async () => { const [a, P, S] = await Promise.all([ok(sb.from('alunos').select('*, perfis(*)').eq('id', id).maybeSingle()), eu.papel === 'dono' ? ok(sb.from('perfis').select('id,nome').eq('papel', 'personal').eq('ativo', true).order('nome')) : [], ok(sb.rpc('ler_saude', { p_aluno: id }))]); return { a: a && { ...a.perfis, ...a }, P, S } }, [id]), [ed, setEd] = useState(false), [conv, setConv] = useState(false)
   return <Espera q={q}>{({ a, P, S }) => !a ? <Vazio>Aluno não encontrado.</Vazio> : <ComSexo v={sexoDe(a.sexo, a.nome)}>
     <a href={eu.papel === 'dono' ? '#/usuarios' : '#/alunos'} className="hidden min-h-11 items-center gap-1 text-sub md:inline-flex"><ChevronLeft size={18} />Alunos</a>
     <div className="flex items-center gap-4"><Foto path={a.foto_path} nome={a.nome} t={64} /><div className="min-w-0"><h1 className="text-3xl!">{a.nome}</h1><p className="text-sub wrap-anywhere">{a.objetivo || 'Sem objetivo definido'}</p></div></div>

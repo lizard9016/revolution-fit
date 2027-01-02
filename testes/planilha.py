@@ -9,7 +9,7 @@ def sql(q):
     assert r.returncode==0,r.stderr[:400]; return r.stdout.strip()
 q=lambda s:"'"+str(s).replace("'","''")+"'"
 def novo(b,w=390,h=844,**k):
-    c=b.new_context(viewport={'width':w,'height':h},locale='pt-BR',service_workers='block',**k); g=c.new_page(); g.set_default_timeout(25000); g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:m.type=='error' and 'WebSocket' not in m.text and er.append(m.text)); return g
+    c=b.new_context(viewport={'width':w,'height':h},locale='pt-BR',service_workers='block',**k); c.route('https://api.pwnedpasswords.com/**',lambda r:r.fulfill(body='000:1',headers={'access-control-allow-origin':'*'})); g=c.new_page(); g.set_default_timeout(25000); g.on('pageerror',lambda e:er.append(str(e))); g.on('console',lambda m:m.type=='error' and 'WebSocket' not in m.text and er.append(m.text)); return g
 H=dt.date.today(); D=lambda n:(H-dt.timedelta(days=n)).isoformat()
 ALUNOS=[('Aparecida Ramos','1952-03-14','Equilíbrio e força','Mensal',89.9,5),('José Antônio Lima','1948-07-02','Fortalecer o joelho','Mensal',89.9,10),('Maria das Dores Costa','1956-11-21','Emagrecer','Trimestral',240,5),('Sebastião Nunes','1950-01-30','Melhorar o fôlego','Mensal',89.9,15),
  ('Neusa Barbosa','1959-09-08','Mais disposição','Semestral',450,5),('Carlos Henrique Dias','1985-05-17','Ganhar massa','Mensal',99.9,20),('Ivone Martins','1946-12-12','Postura','Mensal',89.9,10),('Fernanda Alves','1992-02-25','Condicionamento','Anual',900,5)]
@@ -44,7 +44,7 @@ def carga():
     insert into treino_exercicios(treino_id,exercicio_id,nome,series,repeticoes,carga,detalhe) select t.id,e.id,e.nome,3,'12',40,'[{{"c":40,"r":"12"}},{{"c":40,"r":"12"}},{{"c":40,"r":"10"}}]' from treinos t join perfis p on p.id=t.aluno_id, (select id,nome from exercicios order by nome limit 6) e where p.email ~ '^a[0-9]+@a.com';
     analyze;""")
 with S() as p:
-    b=p.chromium.launch(); g=novo(b); g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill('dono@rev.com'); g.get_by_label('Senha').fill('senha12345'); g.click('button[type=submit]'); g.click('text=Sou dono de academia'); g.get_by_label('Seu nome').fill('Marcos Dias'); g.click('text=Criar academia'); g.wait_for_selector('text=Comece por aqui')
+    b=p.chromium.launch(); g=novo(b); g.goto(U); g.click('text=Criar conta'); g.get_by_label('E-mail').fill('dono@rev.com'); g.get_by_label('Senha').fill('treino8274'); g.click('button[type=submit]'); g.click('text=Sou dono de academia'); g.get_by_label('Seu nome').fill('Marcos Dias'); g.click('text=Criar academia'); g.wait_for_selector('text=Comece por aqui')
     assert g.locator('text=Cópia de tudo').count()==0; semeia(); g.reload(); g.wait_for_selector('text=Cópia de tudo'); g.wait_for_selector('text=Você ainda não baixou neste aparelho')
     c=g.locator('section:has(h2:text-is("Cópia de tudo"))'); c.scroll_into_view_if_needed(); g.wait_for_timeout(400); g.screenshot(path=SAI+'/botao.png'); w=g.evaluate('document.documentElement.scrollWidth-innerWidth'); assert w<=0,w
     with g.expect_download() as e: g.click('text=Baixar planilha')
@@ -60,7 +60,7 @@ with S() as p:
     g.evaluate("()=>{window.__v=0;navigator.canShare=()=>true;navigator.share=async d=>{window.__f=d.files[0].name;if(!window.__v++)throw new DOMException('x','NotAllowedError')}}"); g.click('text=Baixar planilha'); g.click('text=Pronta. Toque para salvar'); g.wait_for_function('window.__v===2'); g.wait_for_selector('text=Baixar planilha'); print('segundo toque no iPhone:',g.evaluate('window.__f'))
     g.evaluate("()=>{localStorage.removeItem('rf-planilha');navigator.share=async()=>{throw new DOMException('x','AbortError')}}"); g.reload(); g.wait_for_selector('text=Você ainda não baixou'); g.evaluate("()=>{navigator.canShare=()=>true;navigator.share=async()=>{throw new DOMException('x','AbortError')}}"); g.click('text=Baixar planilha'); g.wait_for_timeout(1500); assert g.locator('text=Você ainda não baixou').count()==1; print('desistir não conta como cópia feita')
     if 'carga' in sys.argv:
-        carga(); h=novo(b); h.set_default_timeout(240000); h.goto(U); h.click('text=Já tenho conta'); h.get_by_label('E-mail').fill('dono@rev.com'); h.get_by_label('Senha').fill('senha12345'); h.click('button[type=submit]'); h.wait_for_selector('text=Cópia de tudo'); t=time.time()
+        carga(); h=novo(b); h.set_default_timeout(240000); h.goto(U); h.click('text=Já tenho conta'); h.get_by_label('E-mail').fill('dono@rev.com'); h.get_by_label('Senha').fill('treino8274'); h.click('button[type=submit]'); h.wait_for_selector('text=Cópia de tudo'); t=time.time()
         with h.expect_download(timeout=240000) as e: h.click('text=Baixar planilha')
         e.value.save_as(SAI+'/carga.xlsx'); print('300 alunos, 1 ano:',round(time.time()-t,1),'s,',round(os.path.getsize(SAI+'/carga.xlsx')/1e6,1),'MB,',n('treinos'),'treinos; memória',round(h.evaluate('performance.memory.usedJSHeapSize')/1e6),'MB')
     b.close()

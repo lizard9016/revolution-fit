@@ -3,8 +3,8 @@
 import subprocess, time, json
 from playwright.sync_api import sync_playwright as S
 U = 'http://localhost:4000/'; er = []
-def pg(b, **k): c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', service_workers='block', **k); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); return g
-def entra(g, e): g.goto(U); g.click('text=Já tenho conta'); g.get_by_label('E-mail').fill(e); g.get_by_label('Senha').fill('senha12345'); g.click('button[type=submit]')
+def pg(b, **k): c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', service_workers='block', **k); c.route('https://api.pwnedpasswords.com/**',lambda r:r.fulfill(body='000:1',headers={'access-control-allow-origin':'*'})); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); return g
+def entra(g, e): g.goto(U); g.click('text=Já tenho conta'); g.get_by_label('E-mail').fill(e); g.get_by_label('Senha').fill('treino8274'); g.click('button[type=submit]')
 with S() as p:
     b = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     g = pg(b); g.route('**/config.js', lambda r: r.fulfill(content_type='text/javascript', body="window.RF_CONFIG={url:location.origin,chave:'publica',soDono:true,lojas:{iphone:'https://exemplo.com/i'}}"))
@@ -18,7 +18,7 @@ with S() as p:
     s = subprocess.Popen(['python3', '-m', 'http.server', '4900', '-d', 'app-web'], stderr=-3, stdout=-3); time.sleep(1); ch = []
     try:
         ponte = open('node_modules/@capacitor/android/capacitor/src/main/assets/native-bridge.js').read()
-        c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', has_touch=True, is_mobile=True); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); g.expose_function('__ch', lambda m: ch.append(json.loads(m)))
+        c = b.new_context(viewport={'width': 390, 'height': 844}, locale='pt-BR', has_touch=True, is_mobile=True); c.route('https://api.pwnedpasswords.com/**',lambda r:r.fulfill(body='000:1',headers={'access-control-allow-origin':'*'})); g = c.new_page(); g.set_default_timeout(7000); g.on('pageerror', lambda e: er.append(str(e))); g.expose_function('__ch', lambda m: ch.append(json.loads(m)))
         nomes = {'App': ['minimizeApp'], 'Haptics': ['impact', 'notification'], 'LocalNotifications': ['cancel', 'schedule', 'checkPermissions', 'requestPermissions'], 'SplashScreen': ['hide'], 'Filesystem': ['writeFile'], 'Share': ['share']}
         H = [{'name': n, 'methods': [{'name': 'addListener', 'rtype': 'callback'}, {'name': 'removeListener'}] + [{'name': m, 'rtype': 'promise'} for m in M]} for n, M in nomes.items()]
         g.add_init_script("window.androidBridge={postMessage(m){__ch(m);const d=JSON.parse(m);if(d.pluginId==='App'&&d.methodName==='addListener'){if(d.options.eventName==='backButton')window.__volta=()=>Capacitor.fromNative({callbackId:d.callbackId,pluginId:'App',methodName:'addListener',success:true,save:true,data:{canGoBack:true}})}else setTimeout(()=>Capacitor.fromNative({callbackId:d.callbackId,pluginId:d.pluginId,methodName:d.methodName,success:true,data:{display:'granted',uri:'file:///x.csv'}}),5)}};" + ponte + ";window.Capacitor.PluginHeaders=" + json.dumps(H))
