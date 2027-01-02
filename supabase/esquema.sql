@@ -264,6 +264,12 @@ do $$ declare n text; begin
       execute 'select vault.create_secret($1, $2) where not exists (select 1 from vault.secrets where name = $2)' using replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), n;
     else insert into app.segredos values (n, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')) on conflict do nothing; end if;
   end loop; end $$;
+create or replace function app.poe_segredo(n text, v text) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if v is null then return; end if;
+  if to_regclass('vault.decrypted_secrets') is not null then execute 'select vault.create_secret($1, $2) where not exists (select 1 from vault.secrets where name = $2)' using v, n;
+  else insert into app.segredos values (n, v) on conflict do nothing; end if;
+end $$;
 create or replace function app.segredo(n text) returns text language plpgsql stable security definer set search_path = public as $$
 declare v text;
 begin
@@ -280,6 +286,12 @@ begin
   delete from registros where criado_em < now() - interval '1 year';
   insert into registros (academia_id, autor, acao, alvo) values (a, coalesce((select nome from perfis where user_id = auth.uid()), ''), p_acao, left(coalesce(p_alvo, ''), 200));
 end $$;
+
+-- Tabela ou função nova nasce fechada: só abre o que este arquivo manda abrir
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+alter default privileges revoke execute on functions from public;
 
 -- 2. QUEM SOU EU -----------------------------------------------------------
 -- Conta desativada, ou ainda com a senha provisória, não encontra perfil nenhum: fica sem acesso a nada.
@@ -495,6 +507,20 @@ begin
 end $$;
 create or replace trigger avisa after insert on avisos for each row execute function app.avisa_aviso();
 
+-- Dono e personal recebem um aviso quando a conta deles é aberta em outro lugar. A primeira entrada não avisa.
+create table if not exists app.entradas (sessao text primary key, perfil_id uuid not null references perfis on delete cascade, quando timestamptz not null default now());
+create index if not exists entradas_perfil on app.entradas (perfil_id);
+create or replace function app.entrada(p perfis) returns void language plpgsql security definer set search_path = public as $$
+declare s text := nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'session_id'; a text := coalesce(nullif(current_setting('request.headers', true), '')::json->>'user-agent', ''); ja boolean;
+begin
+  if s is null or p.papel = 'aluno' or exists (select 1 from app.entradas where sessao = s) then return; end if;
+  select exists (select 1 from app.entradas where perfil_id = p.id) into ja;
+  insert into app.entradas (sessao, perfil_id) values (s, p.id) on conflict do nothing;
+  if ja then insert into notificacoes (perfil_id, tipo, titulo, texto, destino) values (p.id, 'seguranca', 'Sua conta foi aberta',
+    case when a ~ 'iPhone|iPad' then 'Em um iPhone' when a ~ 'Android' then 'Em um celular Android' when a ~ 'Windows' then 'Em um computador Windows' when a ~ 'Macintosh' then 'Em um Mac' else 'Em outro aparelho' end
+    || ', às ' || to_char(now() at time zone 'America/Sao_Paulo', 'HH24:MI') || '. Se não foi você, troque a senha em Perfil, Segurança.', 'perfil'); end if;
+end $$;
+
 -- 5. AÇÕES -------------------------------------------------------------------
 -- Primeiro login: liga a conta ao cadastro que tem o mesmo e-mail, já confirmado.
 create or replace function entrar() returns jsonb language plpgsql security definer set search_path = public as $$
@@ -512,6 +538,7 @@ begin
   if p.id is null then return null; end if;
   if not p.ativo then return jsonb_build_object('inativo', true); end if;
   if p.senha_ate is not null then return jsonb_build_object('provisoria', true, 'vencida', p.senha_ate < now(), 'nome', p.nome, 'usuario', p.usuario); end if;
+  perform app.entrada(p);
   return to_jsonb(p) || jsonb_build_object('academia', (select to_jsonb(a) from academias a where a.id = p.academia_id),
     'personal', (select to_jsonb(x) from personais x where x.id = p.id), 'aluno', (select to_jsonb(x) from alunos x where x.id = p.id),
     'meu_personal', (select jsonb_build_object('id', y.id, 'nome', y.nome, 'telefone', y.telefone) from alunos x join perfis y on y.id = x.personal_id where x.id = p.id));
@@ -624,6 +651,7 @@ begin
   if length(regexp_replace(coalesce(p_telefone,''), '\D', '', 'g')) not between 10 and 15 or length(trim(p_telefone)) > 30 then raise exception 'Escreva o telefone com DDD.'; end if;
   if (select count(*) from academias) <> 1 then raise exception 'Peça para a sua academia cadastrar este e-mail.'; end if;
   select id into a from academias;
+  if (select count(*) from pedidos where criado_em > now() - interval '1 hour') >= 30 then raise exception 'Muitos pedidos agora. Tente de novo mais tarde.'; end if;
   select * into j from pedidos where user_id = auth.uid();
   if j.recusado then raise exception 'A academia não aceitou este pedido. Fale com a recepção.'; end if;
   if j.id is not null then update pedidos set nome = trim(p_nome), telefone = trim(p_telefone) where id = j.id; return; end if;
@@ -760,7 +788,13 @@ end $$;
 
 -- Avisos com o aplicativo fechado: o banco chama a função "avisar" (supabase/functions/avisar), que entrega em cada aparelho.
 alter table app.config add column if not exists aviso_url text, add column if not exists aviso_chave text, add column if not exists push_publica text, add column if not exists push_secreta jsonb;
-update app.config set aviso_chave = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') where aviso_chave is null;
+-- As chaves dos avisos ficam no cofre, não na tabela
+do $$ declare c app.config; begin
+  select * into c from app.config limit 1;
+  perform app.poe_segredo('rf_aviso', coalesce(c.aviso_chave, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')));
+  perform app.poe_segredo('rf_push', c.push_secreta::text);
+  update app.config set aviso_chave = null, push_secreta = null where aviso_chave is not null or push_secreta is not null;
+end $$;
 do $$ begin create extension if not exists pg_net; exception when others then raise notice 'Avisos com o app fechado precisam do pg_net: %', sqlerrm; end $$;
 create or replace function app.empurra() returns trigger language plpgsql security definer set search_path = public as $$
 declare c app.config; j jsonb;
@@ -768,7 +802,7 @@ begin
   select jsonb_agg(n.id) into j from novas n where exists (select 1 from aparelhos a where a.perfil_id = n.perfil_id);
   select * into c from app.config limit 1;
   if j is null or c.aviso_url is null then return null; end if;
-  perform net.http_post(url := c.aviso_url, body := jsonb_build_object('ids', j), headers := jsonb_build_object('Content-Type', 'application/json', 'x-chave', c.aviso_chave), timeout_milliseconds := 15000);
+  perform net.http_post(url := c.aviso_url, body := jsonb_build_object('ids', j), headers := jsonb_build_object('Content-Type', 'application/json', 'x-chave', app.segredo('rf_aviso')), timeout_milliseconds := 15000);
   return null;
 exception when others then raise warning 'Aviso não enviado: %', sqlerrm; return null; -- o aviso nunca impede de gravar
 end $$;
@@ -795,13 +829,17 @@ create or replace function avisos_para_enviar(p_chave text, p_ids uuid[]) return
 declare c app.config;
 begin
   select * into c from app.config limit 1;
-  if p_chave is null or p_chave is distinct from c.aviso_chave then return null; end if;
-  return jsonb_build_object('publica', c.push_publica, 'secreta', c.push_secreta, 'itens', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'titulo', n.titulo, 'texto', n.texto, 'destino', n.destino,
+  if p_chave is null or sha256(convert_to(p_chave, 'utf8')) is distinct from sha256(convert_to(app.segredo('rf_aviso'), 'utf8')) then return null; end if;
+  if cardinality(p_ids) > 1000 then raise exception 'Avisos demais de uma vez.'; end if;
+  return jsonb_build_object('publica', c.push_publica, 'secreta', case when c.push_publica is not null then app.segredo('rf_push')::jsonb end, 'itens', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'titulo', n.titulo, 'texto', n.texto, 'destino', n.destino,
     'novas', (select count(*) from notificacoes x where x.perfil_id = n.perfil_id and not x.lida), 'aparelho', a.id, 'endereco', a.endereco, 'p256dh', a.p256dh, 'auth', a.auth))
     from notificacoes n join perfis p on p.id = n.perfil_id and p.ativo join aparelhos a on a.perfil_id = n.perfil_id where n.id = any (p_ids)), '[]'));
 end $$;
-create or replace function guardar_chaves_avisos(p_chave text, p_publica text, p_secreta jsonb) returns void language sql security definer set search_path = public as $$
-  update app.config set push_publica = p_publica, push_secreta = p_secreta where push_publica is null and aviso_chave = p_chave $$;
+create or replace function guardar_chaves_avisos(p_chave text, p_publica text, p_secreta jsonb) returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_chave is distinct from app.segredo('rf_aviso') or exists (select 1 from app.config where push_publica is not null) then return; end if;
+  perform app.poe_segredo('rf_push', p_secreta::text); update app.config set push_publica = p_publica;
+end $$;
 create or replace function tirar_aparelhos(p_ids uuid[]) returns void language sql security definer set search_path = public as $$ delete from aparelhos where id = any (p_ids) $$;
 revoke all on function avisos_para_enviar(text,uuid[]), guardar_chaves_avisos(text,text,jsonb), tirar_aparelhos(uuid[]) from public, anon, authenticated;
 grant execute on function avisos_para_enviar(text,uuid[]), guardar_chaves_avisos(text,text,jsonb), tirar_aparelhos(uuid[]) to service_role;
@@ -872,18 +910,22 @@ begin
   return app.fotos_liberadas(d);
 exception when others then return false; end $$;
 revoke all on function app.ve_foto(text) from public; grant execute on function app.ve_foto(text) to authenticated;
+create or replace function app.cabe_arquivo(b text, n text) returns boolean language sql stable security definer set search_path = public as $$
+  select count(*) < case b when 'fotos' then 10 when 'logos' then 20 else 500 end from storage.objects o where o.bucket_id = b
+    and case when b = 'fotos' then starts_with(o.name, split_part(n, '/', 1) || '/' || split_part(n, '/', 2) || '/') else starts_with(o.name, split_part(n, '/', 1) || '/') end $$;
+revoke all on function app.cabe_arquivo(text,text) from public; grant execute on function app.cabe_arquivo(text,text) to authenticated;
 drop policy if exists rf_logos on storage.objects; drop policy if exists rf_videos_ver on storage.objects; drop policy if exists rf_videos on storage.objects;
 drop policy if exists rf_fotos_ver on storage.objects; drop policy if exists rf_fotos on storage.objects; drop policy if exists rf_fotos_dono on storage.objects;
-create policy rf_logos on storage.objects for all to authenticated using (bucket_id = 'logos' and split_part(name, '/', 1) = app.academia()::text and app.papel() = 'dono');
+create policy rf_logos on storage.objects for all to authenticated using (bucket_id = 'logos' and split_part(name, '/', 1) = app.academia()::text and app.papel() = 'dono') with check (bucket_id = 'logos' and split_part(name, '/', 1) = app.academia()::text and app.papel() = 'dono' and app.cabe_arquivo(bucket_id, name));
 create policy rf_videos_ver on storage.objects for select to authenticated using (bucket_id = 'videos' and split_part(name, '/', 1) = app.academia()::text);
-create policy rf_videos on storage.objects for all to authenticated using (bucket_id = 'videos' and split_part(name, '/', 1) = app.academia()::text and app.papel() in ('dono','personal'));
+create policy rf_videos on storage.objects for all to authenticated using (bucket_id = 'videos' and split_part(name, '/', 1) = app.academia()::text and app.papel() in ('dono','personal')) with check (bucket_id = 'videos' and split_part(name, '/', 1) = app.academia()::text and app.papel() in ('dono','personal') and app.cabe_arquivo(bucket_id, name));
 create policy rf_fotos_ver on storage.objects for select to authenticated using (bucket_id = 'fotos' and app.ve_foto(name));
 -- Depois que um cadastro é excluído, o dono consegue apagar os arquivos que sobraram.
 create or replace function app.orfao(n text) returns boolean language sql stable security definer set search_path = public as $$
   select app.papel() = 'dono' and split_part(n, '/', 1) = app.academia()::text and not exists (select 1 from perfis where id::text = split_part(n, '/', 2)) $$;
 revoke all on function app.orfao(text) from public; grant execute on function app.orfao(text) to authenticated;
 create policy rf_fotos_dono on storage.objects for all to authenticated using (bucket_id = 'fotos' and app.orfao(name)) with check (false);
-create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil');
+create policy rf_fotos on storage.objects for all to authenticated using (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil') with check (bucket_id = 'fotos' and split_part(name, '/', 1) = app.academia()::text and split_part(name, '/', 2) = app.id()::text and split_part(name, '/', 3) = 'perfil' and app.cabe_arquivo(bucket_id, name));
 
 -- 8. SEGURANÇA ---------------------------------------------------------------
 -- A senha digitada nunca é a senha da conta: o banco mistura com a chave do cofre e com o e-mail. Sem passar por aqui, adivinhar senha não funciona.
@@ -915,7 +957,10 @@ begin
     or (select count(*) from app.tentativas where ip = ki and quando > now() - interval '15 minutes') >= 100 then
     select * into p from perfis where email = c;
     if p.id is not null and not exists (select 1 from registros where academia_id = p.academia_id and acao = 'Muitas senhas erradas' and alvo = p.nome and criado_em > now() - interval '1 hour') then
-      perform app.registra(p.academia_id, 'Muitas senhas erradas', p.nome); end if;
+      perform app.registra(p.academia_id, 'Muitas senhas erradas', p.nome);
+      if not exists (select 1 from notificacoes where perfil_id = p.id and tipo = 'seguranca' and titulo = 'Erraram a sua senha várias vezes' and criado_em > now() - interval '1 day') then
+        insert into notificacoes (perfil_id, tipo, titulo, texto, destino) values (p.id, 'seguranca', 'Erraram a sua senha várias vezes', 'Ninguém entrou. Se não foi você, escolha uma senha mais forte em Perfil, Segurança.', 'perfil'); end if;
+    end if;
     return jsonb_build_object('erro', case when h1 >= 20 then 'Muitas tentativas nesta conta. Espere 1 hora ou entre com o Google.' else 'Muitas tentativas. Espere 15 minutos ou entre com o Google.' end);
   end if;
   insert into app.tentativas (conta, ip) values (kc, ki);
@@ -1005,10 +1050,21 @@ begin
 end $$;
 create or replace trigger freia before insert on mensagens for each row execute function app.freia_mensagem();
 
+-- Ninguém enche o banco: cada linha tem um tamanho máximo, e cada aluno um número de treinos por dia
+create or replace function app.cabe() returns trigger language plpgsql set search_path = public as $$
+begin if octet_length(to_jsonb(new)::text) > tg_argv[0]::int then raise exception 'O texto é grande demais.'; end if; return new; end $$;
+do $$ declare x record; begin
+  for x in select * from (values ('perfis', 4000), ('alunos', 4000), ('personais', 4000), ('academias', 8000), ('saude', 40000), ('formularios', 4000), ('evolucao', 6000), ('observacoes', 20000), ('avaliacoes', 20000), ('acompanhamentos', 6000), ('metas', 4000), ('treinos', 8000),
+    ('treino_exercicios', 10000), ('fichas', 20000), ('ficha_exercicios', 12000), ('modelos', 120000), ('exercicios', 20000), ('avisos', 20000), ('mensagens', 12000), ('pagamentos', 6000), ('despesas', 4000), ('pedidos', 4000)) v(t, n) loop
+    execute format('create or replace trigger cabe before insert or update on %I for each row execute function app.cabe(%L)', x.t, x.n); end loop; end $$;
+create or replace function app.freia_treino() returns trigger language plpgsql security definer set search_path = public as $$
+begin if (select count(*) from treinos where aluno_id = new.aluno_id and data = new.data) >= 10 then raise exception 'Já tem treinos demais neste dia.'; end if; return new; end $$;
+create or replace trigger freia before insert on treinos for each row execute function app.freia_treino();
+
 alter table registros enable row level security; revoke all on registros from anon, authenticated; grant select on registros to authenticated; grant all on registros to service_role;
 drop policy if exists rf_ver on registros; create policy rf_ver on registros for select to authenticated using (academia_id = (select app.academia()) and (select app.papel()) = 'dono');
-revoke all on app.tentativas, app.segredos from public, anon, authenticated;
-revoke all on function app.dois(), app.segredo(text), app.resumo(text), app.registra(uuid,text,text), app.tempera(text,text), app.senha_fraca(text,text), app.cifra_saude(), app.abre(bytea), app.reais(numeric), app.anota(), app.freia_mensagem() from public, anon, authenticated;
+revoke all on app.tentativas, app.segredos, app.entradas from public, anon, authenticated;
+revoke all on function app.dois(), app.segredo(text), app.resumo(text), app.registra(uuid,text,text), app.tempera(text,text), app.senha_fraca(text,text), app.cifra_saude(), app.abre(bytea), app.reais(numeric), app.anota(), app.freia_mensagem(), app.freia_treino(), app.cabe(), app.poe_segredo(text,text), app.entrada(perfis) from public, anon, authenticated;
 grant execute on function app.abre(bytea) to authenticated;
 revoke all on function temperar_servidor(text,text,boolean) from public, anon, authenticated; grant execute on function temperar_servidor(text,text,boolean) to service_role;
 revoke all on function temperar(text,text,boolean) from public; grant execute on function temperar(text,text,boolean) to anon, authenticated; -- a única função que funciona antes de entrar
